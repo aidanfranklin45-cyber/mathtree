@@ -13,11 +13,10 @@ import { PerformanceTab } from '../components/studio/tabs/PerformanceTab';
 import { OperateTab } from '../components/studio/tabs/OperateTab';
 import { getStageLens, resolveTab } from '../lib/studio/stageLens';
 import { EditInputsModal } from '../components/studio/modals/EditInputsModal';
-import { ParameterHistoryModal } from '../components/studio/modals/ParameterHistoryModal';
 import { DealAuditorBanner } from '../components/studio/DealAuditorBanner';
 import { RemodelModal } from '../components/studio/modals/RemodelModal';
 import { ShareDealModal } from '../components/collaboration/ShareDealModal';
-import { listScenarioRuns, recordScenarioRun, withComputedDiffs, type ScenarioRun } from '../lib/scenarios';
+import { recordScenarioRun } from '../lib/scenarios';
 import { DealInputs, DealRecord } from '../lib/math/types';
 import { ensureBaseline } from '../lib/baselines/db';
 import { Loader2 } from 'lucide-react';
@@ -45,14 +44,11 @@ export const DealStudioPage: React.FC = () => {
     loadDeal,
   } = useDealStore(dealIdFromUrl);
 
-  const [isHistoryModalOpen, setIsHistoryModalOpen] = useState(false);
   const [isDocumentsOpen, setIsDocumentsOpen] = useState(false);
   // Bumped when original files are stored, so the Source documents list reads itself again
   const [docsVersion, setDocsVersion] = useState(0);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [isRemodelOpen, setIsRemodelOpen] = useState(false);
-  const [rawRuns, setRawRuns] = useState<ScenarioRun[]>([]);
-  const [runsVersion, setRunsVersion] = useState(0);
 
   // All financial math is derived on the fly from the deal's inputs; nothing is stored or fetched.
   const { metrics, error: engineError, missing } = useComputedMetrics(deal);
@@ -67,42 +63,15 @@ export const DealStudioPage: React.FC = () => {
     }
   }, [deal?.id]);
 
-  // Parameter runs store inputs only; diffs and return impacts are recomputed from them by the engine
-  React.useEffect(() => {
-    if (!deal?.id) return;
-    let live = true;
-    listScenarioRuns(deal.id, 5).then((r) => { if (live) setRawRuns(r); }).catch(() => { if (live) setRawRuns([]); });
-    return () => { live = false; };
-  }, [deal?.id, runsVersion, isHistoryModalOpen]);
-
-  const runs = React.useMemo(() => (deal ? withComputedDiffs(deal, rawRuns) : []), [deal, rawRuns]);
-
-  /** Persist the deal, then log a scenario run if a tracked parameter actually changed. */
-  const saveAndRecord = async (): Promise<boolean> => {
-    const ok = await saveDeal();
-    if (ok && deal) {
-      await recordScenarioRun(deal);
-      setRunsVersion((v) => v + 1);
-    }
-    return ok;
-  };
-
-  /** Property-tab edits (price, linked parcel ...) persist immediately and are logged as runs too. */
+  /** Edits persist immediately and are logged as scenario runs, which Compare offers as "Saved run" columns. */
   const patchAndRecord: typeof patchDeal = async (inputsPatch, top) => {
     const ok = await patchDeal(inputsPatch, top);
     if (ok && deal) {
       const next = { ...deal, ...top, inputs: { ...deal.inputs, ...inputsPatch } } as DealRecord;
       await recordScenarioRun(next);
       if (next.status === 'owned') void ensureBaseline(next);
-      setRunsVersion((v) => v + 1);
     }
     return ok;
-  };
-
-  const handleRestoreInputs = async (restoredInputs: DealInputs) => {
-    updateInputs(restoredInputs);
-    await saveDeal();
-    setRunsVersion((v) => v + 1);
   };
 
   const isLoading = dealLoading;
@@ -199,10 +168,8 @@ export const DealStudioPage: React.FC = () => {
         activeTab={tab}
         onSelectTab={setActiveTab}
         onOpenEditModal={() => setIsEditModalOpen(true)}
-        onOpenHistoryModal={() => setIsHistoryModalOpen(true)}
         onOpenShare={() => setIsShareOpen(true)}
         onOpenRemodel={() => setIsRemodelOpen(true)}
-        scenarioCount={runs.length}
       />
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 pb-20 md:pb-6 flex flex-col space-y-5">
@@ -230,13 +197,6 @@ export const DealStudioPage: React.FC = () => {
       <RemodelModal isOpen={isRemodelOpen} deal={deal} onClose={() => setIsRemodelOpen(false)} onSave={(patch) => patchDeal(patch)} />
 
       <ShareDealModal deal={isShareOpen ? deal : null} onClose={() => setIsShareOpen(false)} />
-
-      <ParameterHistoryModal
-        isOpen={isHistoryModalOpen}
-        deal={deal}
-        onClose={() => setIsHistoryModalOpen(false)}
-        onRestore={handleRestoreInputs}
-      />
     </div>
   );
 };
