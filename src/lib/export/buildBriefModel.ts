@@ -434,6 +434,7 @@ export function buildBriefModel(
   const figureSources = buildAssumptionLedger({
     stored: (deal.inputs ?? {}) as Record<string, any>, prepared: inputs, filled, filledBasis: basis, assetClass: String(deal.asset_class ?? 'commercial'), metrics,
     assumedClosingWeeks: getAssumptionDefaults().assumptions.assumedClosingWeeks ?? DEFAULT_CLOSING_WEEKS,
+    profileUtilitiesReason: getAssumptionDefaults().assumptions.carryUtilitiesWhenVacantRationale,
   }).map((r) => ({ label: r.label, value: r.value, source: r.source, reason: r.reason, group: r.group }));
 
   // Tie the sources back to the pro forma: the table above states the inputs, the pro forma prints what they became

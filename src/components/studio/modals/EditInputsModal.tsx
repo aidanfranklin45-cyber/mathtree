@@ -159,6 +159,9 @@ export const EditInputsModal: React.FC<EditInputsModalProps> = ({ isOpen, deal, 
   const from = (field: string) => (form[field] ?? '').trim() === '' && profileFor[field]
     ? <p className="text-[9px] text-emerald-400/80 leading-snug">{profileFor[field]}</p>
     : null;
+  // The owner's profile answer that a blank "Utilities while vacant" follows
+  const profileUtilities = getProfile().underwritingAssumptions?.carryUtilitiesWhenVacant;
+  const hasLeases = Array.isArray((deal.inputs as Record<string, any>)?.leases) && (deal.inputs as Record<string, any>).leases.length > 0;
 
   const onLocation = (val: string) => {
     set('location', val);
@@ -520,7 +523,7 @@ export const EditInputsModal: React.FC<EditInputsModalProps> = ({ isOpen, deal, 
                 </div>
               )}
             </div>
-            {(asset === 'commercial' || form.leaseType === 'NNN' || !(parseFloat(form.grossRentAnnual) > 0 || parseFloat(form.grossRentMonthly) > 0)) && (
+            {(asset === 'commercial' || hasLeases || form.leaseType === 'NNN' || !(parseFloat(form.grossRentAnnual) > 0 || parseFloat(form.grossRentMonthly) > 0)) && (
               <div className="pt-2 border-t border-slate-900 space-y-2">
                 <span className="text-[10px] font-bold text-slate-400 block">Taxes, insurance, upkeep and utilities: already inside the expense ratio in a normal year; these amounts are used for a year with no rent and for vacant months (required when there is no rent, or tenants pay the building's costs)</span>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
@@ -544,6 +547,14 @@ export const EditInputsModal: React.FC<EditInputsModalProps> = ({ isOpen, deal, 
                     <input type="number" min="0" step="any" value={form.utilities} onChange={(e) => set('utilities', e.target.value)} className={inp2} />
                 {from('utilities')}
                   </div>
+                </div>
+                <div className="space-y-1">
+                  <label className={label} htmlFor="edit-carry-utilities" title="Whether power, water, sewer and garbage stay on while the property or a space is vacant">Utilities while vacant</label>
+                  <select id="edit-carry-utilities" value={form.carryUtilities ?? ''} onChange={(e) => set('carryUtilities', e.target.value)} className={inp2}>
+                    <option value="">Follow my profile{profileUtilities === undefined ? ' (not answered yet)' : profileUtilities ? ' (kept on)' : ' (shut off)'}</option>
+                    <option value="true">Kept on: carry the utilities amount</option>
+                    <option value="false">Shut off: no utilities cost while vacant</option>
+                  </select>
                 </div>
               </div>
             )}

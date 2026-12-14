@@ -60,6 +60,13 @@ export interface UnderwritingAssumptions {
   propertyTaxRateRationale?: string;
   /** A pipeline deal with no closing date is assumed to close this many weeks after the day the analysis is run. */
   assumedClosingWeeks?: number;
+  /**
+   * The owner's election for every property: while a property or space is vacant, are power, water, sewer and garbage kept on (true: the
+   * utilities amount is carried) or shut off (false: no utilities cost)? Unset means not answered: a deal that would carry utilities
+   * through a vacant period asks for it. A deal can state its own answer.
+   */
+  carryUtilitiesWhenVacant?: boolean;
+  carryUtilitiesWhenVacantRationale?: string;
 }
 
 export type AssumptionField = Exclude<keyof AssetAssumptions, 'rationale' | 'capexBasis' | 'usesPropertyManager'>;
@@ -123,6 +130,12 @@ export function sanitizeAssumptions(raw: unknown): UnderwritingAssumptions {
   if (weeks !== undefined && weeks >= 0 && weeks <= 52) out.assumedClosingWeeks = Math.round(weeks);
   const propTaxWhy = text(r.propertyTaxRateRationale);
   if (propTaxWhy && out.propertyTaxRatePercent !== undefined) out.propertyTaxRateRationale = propTaxWhy;
+  // A yes or no only: anything else is "not answered", never read as either
+  if (typeof r.carryUtilitiesWhenVacant === 'boolean') {
+    out.carryUtilitiesWhenVacant = r.carryUtilitiesWhenVacant;
+    const utilWhy = text(r.carryUtilitiesWhenVacantRationale);
+    if (utilWhy) out.carryUtilitiesWhenVacantRationale = utilWhy;
+  }
 
   const assets = (r.assets && typeof r.assets === 'object' ? r.assets : {}) as Record<string, any>;
   for (const asset of ASSET_KEYS) {

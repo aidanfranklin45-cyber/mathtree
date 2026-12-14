@@ -207,6 +207,18 @@ export function checkEngineInputs(rawAssetType: string, inputs: Record<string, a
     if (stated(inputs, ...KEYS.maintenance) === undefined) need('annualMaintenance', 'Annual maintenance ($)', 'assumption', 'A property with no income still needs upkeep.');
   }
 
+  // Utilities while vacant: whether they are kept on is the owner's election (profile, or this deal). It is asked only where a utilities
+  // amount would actually be carried: a commercial property with no income (or before its leases start), or a leased property whose
+  // taxes, insurance and upkeep are stated (a space awaiting a tenant is carried at those figures).
+  const utilities = stated(inputs, ...KEYS.utilities) ?? 0;
+  if (utilities > 0 && typeof inputs.carryUtilitiesWhenVacant !== 'boolean') {
+    const noIncomeYear = asset === 'commercial' && ((!hasLeases && !hasRentSource(inputs)) || leasesStartLater);
+    const carriedCostsStated = stated(inputs, ...KEYS.taxes) !== undefined && stated(inputs, ...KEYS.insurance) !== undefined && stated(inputs, ...KEYS.maintenance) !== undefined;
+    if (noIncomeYear || (hasLeases && carriedCostsStated)) {
+      need('carryUtilitiesWhenVacant', 'Utilities while vacant: kept on or shut off?', 'assumption', 'Do you keep the utilities on while it is vacant? Answer once in your profile, or for this property in Edit Inputs.');
+    }
+  }
+
   // A remodel financed with a new loan is its own loan: its share borrowed, rate and term are stated, not assumed
   const remodel = inputs.remodel;
   if (remodel && typeof remodel === 'object' && !Array.isArray(remodel) && (remodel as Record<string, unknown>).financing === 'new_loan') {

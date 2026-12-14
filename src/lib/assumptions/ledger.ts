@@ -97,6 +97,8 @@ interface Args {
   metrics: any;
   /** The weeks assumed between the analysis and closing when no closing date is entered. */
   assumedClosingWeeks?: number;
+  /** The owner's reason for their profile's "utilities while vacant" election, when they gave one. */
+  profileUtilitiesReason?: string;
 }
 
 export function buildAssumptionLedger(a: Args): LedgerRow[] {
@@ -206,6 +208,23 @@ export function buildAssumptionLedger(a: Args): LedgerRow[] {
     } else {
       rows.push({ id: d.id, label: d.label, value, effect: effects[d.id], group: 'project', mode: 'entered', reason: basis?.source === 'owner' ? basis.rationale : undefined, source: 'Your entry for this property' });
     }
+  }
+
+  // Utilities while vacant: the owner's election, shown beside the utilities amount it switches on or off
+  const utilitiesRow = rows.find((r) => r.id === 'utilities');
+  const carry = a.prepared.carryUtilitiesWhenVacant;
+  if (utilitiesRow && typeof carry === 'boolean') {
+    const own = typeof a.stored.carryUtilitiesWhenVacant === 'boolean';
+    const amount = stated(a.prepared, ...KEYS.utilities) ?? 0;
+    if (!carry) utilitiesRow.effect = 'Not charged while vacant: you shut the utilities off';
+    rows.splice(rows.indexOf(utilitiesRow) + 1, 0, {
+      id: 'utilitiesVacant', label: 'Utilities while vacant',
+      value: carry ? `Carried, ${money(amount)} a year` : 'Not carried',
+      effect: carry ? 'Charged for vacant months and any year with no rent' : 'No utilities cost for vacant months or a year with no rent',
+      group: own ? 'project' : 'standard', mode: own ? 'entered' : 'live',
+      reason: own ? undefined : a.profileUtilitiesReason,
+      source: own ? 'Your entry for this property' : 'Your profile (follows it)',
+    });
   }
 
   // The closing date: entered, or assumed from the owner's setting

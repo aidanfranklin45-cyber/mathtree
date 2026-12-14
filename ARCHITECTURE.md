@@ -250,6 +250,8 @@ turns profile rates into per-deal dollar inputs using the deal's own size, price
 the separate amounts are not added on top. They are used only for a year with no rent and for the months a leased space is vacant, and
 under NNN tenants reimburse them while leased. Property tax is the county's assessed value times the owner's rate for that tax-code area
 (county data holds no tax bill). Selling costs are optional: unstated means none. Utilities unstated means none carried.
+Whether utilities are carried while vacant is an election (`carryUtilitiesWhenVacant`): one yes/no in the profile, overridable per deal,
+filled live in `prepareEngineInputs`. When a stated utilities amount would be carried and neither answers, `checkEngineInputs` asks (#181).
 
 **Intake groundwork.** `lib/ingestion` defines the document types, the questions to ask for each, and the normalising and validation
 that turn extracted values into deal inputs the engine accepts. The `parse-document` edge function is the parser (rules in

@@ -23,6 +23,16 @@ import { KEYS, checkEngineInputs, checkTaxInputs, IncompleteInputsError, parseCl
 export { IncompleteInputsError, checkEngineInputs, checkTaxInputs } from './inputRequirements.ts';
 export type { MissingInput } from './inputRequirements.ts';
 
+/**
+ * Utilities carried for a year while a property or space has no tenant: the stated amount, or none when the owner's election (on the
+ * deal, else their profile) is that utilities are shut off while vacant. checkEngineInputs has already asked for the election wherever
+ * a stated amount would be carried, so an unanswered election never reaches here with an amount to carry.
+ */
+function vacantUtilities(inputs: Record<string, any>): number {
+  if (inputs.carryUtilitiesWhenVacant === false) return 0;
+  return stated(inputs, ...KEYS.utilities) ?? 0;
+}
+
 // ---------------------------------------------------------------------------
 // Utility: safe numeric coercion
 // ---------------------------------------------------------------------------
@@ -1093,7 +1103,7 @@ export function calculateProjections(
       const taxes = stated(inputs, ...KEYS.taxes);
       const insurance = stated(inputs, ...KEYS.insurance);
       const maintenance = stated(inputs, ...KEYS.maintenance);
-      const utilities = stated(inputs, ...KEYS.utilities) ?? 0; // power, water, sewer, garbage: carried when there is no tenant to pay them
+      const utilities = vacantUtilities(inputs); // power, water, sewer, garbage: carried when there is no tenant, unless the owner shuts them off
       operatingExpenses = (taxes !== undefined && insurance !== undefined && maintenance !== undefined)
         ? (taxes + insurance + maintenance + utilities) * (inflationMultiplier ?? 1)
         // A lease that ends mid-hold with no replacement: the building keeps costing what it costs at the underwritten ratio
@@ -1112,7 +1122,7 @@ export function calculateProjections(
         const carryInsurance = stated(inputs, ...KEYS.insurance);
         const carryMaintenance = stated(inputs, ...KEYS.maintenance);
         const annualRunCost = (carryTaxes !== undefined && carryInsurance !== undefined && carryMaintenance !== undefined)
-          ? (carryTaxes + carryInsurance + carryMaintenance + (stated(inputs, ...KEYS.utilities) ?? 0)) * (inflationMultiplier ?? 1)
+          ? (carryTaxes + carryInsurance + carryMaintenance + vacantUtilities(inputs)) * (inflationMultiplier ?? 1)
           : baselineGrossForOpex * (expenseRatio / 100) * (inflationMultiplier ?? 1);
         const vacantShare = vacantLeaseMonths / Math.max(1, (inputs.leases as any[]).length);
         operatingExpenses += annualRunCost * (vacantShare / 12);

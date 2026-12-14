@@ -199,6 +199,34 @@ export const UnderwritingAssumptionsEditor: React.FC<Props> = ({ value, onChange
               />
             </div>
             <p className="text-[10px] text-slate-500 leading-snug">{s.hint}</p>
+            {s.key === 'utilitiesPerSqFt' && (
+              <div className="mt-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800 space-y-1.5">
+                <label className={labelCls} htmlFor="carry-utilities-vacant">Utilities while vacant (every property type)</label>
+                <div className="grid grid-cols-3 gap-2">
+                  <select
+                    id="carry-utilities-vacant" aria-label="Utilities while vacant"
+                    value={value.carryUtilitiesWhenVacant === undefined ? '' : String(value.carryUtilitiesWhenVacant)}
+                    onChange={(e) => {
+                      const next = { ...value };
+                      if (e.target.value === '') { delete next.carryUtilitiesWhenVacant; delete next.carryUtilitiesWhenVacantRationale; } else next.carryUtilitiesWhenVacant = e.target.value === 'true';
+                      onChange(next);
+                    }}
+                    className={inputCls}
+                  >
+                    <option value="">Not answered</option>
+                    <option value="true">I keep them on (carry them)</option>
+                    <option value="false">They are shut off (no cost)</option>
+                  </select>
+                  <input
+                    type="text" placeholder="Why" aria-label="Reason for utilities while vacant" maxLength={500}
+                    disabled={value.carryUtilitiesWhenVacant === undefined} value={value.carryUtilitiesWhenVacantRationale ?? ''}
+                    onChange={(e) => onChange({ ...value, carryUtilitiesWhenVacantRationale: e.target.value })}
+                    className={`${inputCls} col-span-2 disabled:opacity-40`}
+                  />
+                </div>
+                <p className="text-[10px] text-slate-500 leading-snug">When a property or space is vacant, do you keep power, water, sewer and garbage on? If they are shut off, no utilities are charged for vacant months or a year with no rent. Each property can differ (Edit Inputs). Left unanswered, a property that would carry utilities while vacant asks you.</p>
+              </div>
+            )}
           </div>
         ))}
       </div>

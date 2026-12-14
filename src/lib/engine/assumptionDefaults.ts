@@ -26,7 +26,7 @@ export interface AssumptionDefaults {
 
 /** No assumption has been saved yet: the labelled starting points apply until the owner sets their own. */
 export const isEmptyAssumptions = (a: UnderwritingAssumptions | null | undefined): boolean =>
-  !a || (Object.keys(a.assets ?? {}).length === 0 && a.taxRate === undefined && a.propertyTaxRatePercent === undefined && a.assumedClosingWeeks === undefined);
+  !a || (Object.keys(a.assets ?? {}).length === 0 && a.taxRate === undefined && a.propertyTaxRatePercent === undefined && a.assumedClosingWeeks === undefined && a.carryUtilitiesWhenVacant === undefined);
 
 // Before the profile has loaded, the starting points apply, with the same target rate and hold the profile itself shows by default
 let current: AssumptionDefaults = { assumptions: suggestedStartingPoints(null), discountRate: 8, exitYear: 10, stoplightBandPoints: 1, stoplightRedPoints: 3, stoplightCoverageFloor: 0.8, minDscr: 1.25 };
