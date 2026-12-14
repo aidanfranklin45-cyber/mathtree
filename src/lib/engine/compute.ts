@@ -90,6 +90,14 @@ export function prepareEngineInputs(deal: AnyDeal, overrides?: Partial<DealInput
   // The owner's own assumptions fill what the property leaves unstated, live (a property's own figure always wins)
   Object.assign(inputs, resolveProfileAssumptions(deal, overrides).filled);
 
+  // Utilities while vacant is a yes or no, not a figure: the deal's own answer wins, else the profile's, live. Unanswered stays unanswered
+  // (the engine asks where it matters); anything that is not a yes or no is not an answer.
+  if (typeof inputs.carryUtilitiesWhenVacant !== 'boolean') {
+    const election = getAssumptionDefaults().assumptions.carryUtilitiesWhenVacant;
+    if (typeof election === 'boolean') inputs.carryUtilitiesWhenVacant = election;
+    else delete inputs.carryUtilitiesWhenVacant;
+  }
+
   // A pipeline deal being sized for feasibility has no closing date yet. It is assumed to close the owner's stated number of weeks after the
   // day the analysis is run, and the preliminary amortization schedule starts there. Dated leases are measured from a real closing date,
   // which stays required; so does a closing date when the owner has set no such assumption.
