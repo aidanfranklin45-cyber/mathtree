@@ -8,7 +8,6 @@ import { mapSupabaseDeal } from '../../stores/useDealStore';
 import { formatCurrency } from '../../lib/format';
 import { openQuestions } from '../../lib/ingestion/openQuestions';
 import { findParcels, isRealParcel } from '../../lib/services/parcelLookup';
-import { uploadDealDocuments } from '../../lib/documents/dealDocuments';
 import { figureRows, VARIANCE_DISCLOSURE } from '../../lib/ingestion/apply';
 import type { WorksheetRow } from '../../lib/ingestion/worksheet';
 import type { Readiness } from '../../lib/ingestion/readiness';
@@ -143,8 +142,6 @@ export const ProjectWizardModal: React.FC<Props> = ({ isOpen, onClose, onProject
   const [verified, setVerified] = useState(false);
   // Pressing Create before confirming: say what is missing and bring the confirmation into view
   const [verifyNudge, setVerifyNudge] = useState(false);
-  // The original files the owner added to be read: kept with the project once it exists (files cannot be kept in the draft, so a reload drops them)
-  const [docFiles, setDocFiles] = useState<Array<{ file: File; type?: string }>>([]);
   // How the county parcel was found, kept with the project so the Assumptions tab can say so
   const parcelHow = useRef<{ method: 'picked' | 'apn' | 'address'; addressesChecked: string[] } | null>(null);
   const verifyRef = useRef<HTMLLabelElement | null>(null);
@@ -588,16 +585,7 @@ export const ProjectWizardModal: React.FC<Props> = ({ isOpen, onClose, onProject
         .single();
       if (insErr || !data) throw new Error(insErr?.message || 'Failed to create project record');
 
-      // Keep the original documents with the project (private to the owner). The project exists either way: a failure here is reported, not fatal.
-      if (docFiles.length > 0) {
-        try {
-          const kept = await uploadDealDocuments({ userId: user.id, dealId: String((data as any).id), files: docFiles });
-          if (kept.failed.length > 0) window.alert(`The project was created, but ${kept.failed.length === 1 ? 'one original file' : `${kept.failed.length} original files`} could not be stored with it: ${kept.failed.map((f) => `${f.name} (${f.reason})`).join('; ')}`);
-        } catch (e) {
-          console.warn('[wizard] storing the original documents failed:', e);
-        }
-      }
-
+      // The original documents are read and then discarded (#193): the project keeps what was read from them and where, never the files.
       onProjectCreated(mapSupabaseDeal(data));
       close();
     } catch (err: any) {
@@ -627,7 +615,7 @@ export const ProjectWizardModal: React.FC<Props> = ({ isOpen, onClose, onProject
     clearWizardDraft();
     setRestored(false); setFilledOnce(false); setW(withManager(seed('commercial'))); setIsNameTouched(false); setError(null);
     setAssessor(null); setParcels([]); setCompanions(0); setAddrResults([]); setAddrOpen(false); setSeededBasis({}); setSeedNote(null); setDocExtra({});
-    setIntake(null); setAnswers({}); setVerified(false); setVerifyNudge(false); setClosingFilled(null); setDocFiles([]);
+    setIntake(null); setAnswers({}); setVerified(false); setVerifyNudge(false); setClosingFilled(null);
     setOwnerReasons({}); setSheet(null);
     // The documents panel keeps its own list and decisions: a new key makes it start empty too
     setPanelKey((k) => k + 1);
@@ -1348,7 +1336,7 @@ export const ProjectWizardModal: React.FC<Props> = ({ isOpen, onClose, onProject
         </div>
 
         <div ref={rootRef} className="p-4 sm:p-6 overflow-y-auto space-y-8 flex-grow">
-          <WizardAutofill key={panelKey} deal={{ asset_class: asset, purchase_price: num(w.price) || null, inputs: formAsInputs(w, asset) }} onAutofill={autofill} onSet={provide} onAccept={acceptChange} onAnswered={(key, label, decision) => setAnswers((a) => ({ ...a, [key]: { label, decision } }))} onWorksheet={(rows, readiness) => setSheet({ rows, readiness })} reveal={sheetNudge} onReason={(key, reason) => setOwnerReasons((p) => ({ ...p, [key]: reason }))} onFiles={(files) => setDocFiles((prev) => [...prev.filter((p) => !files.some((f) => f.file.name === p.file.name && f.file.size === p.file.size)), ...files])} profileFigures={profileFigures}
+          <WizardAutofill key={panelKey} deal={{ asset_class: asset, purchase_price: num(w.price) || null, inputs: formAsInputs(w, asset) }} onAutofill={autofill} onSet={provide} onAccept={acceptChange} onAnswered={(key, label, decision) => setAnswers((a) => ({ ...a, [key]: { label, decision } }))} onWorksheet={(rows, readiness) => setSheet({ rows, readiness })} reveal={sheetNudge} onReason={(key, reason) => setOwnerReasons((p) => ({ ...p, [key]: reason }))} profileFigures={profileFigures}
           intake={intake}
           closing={w.closingDate.trim() === '' ? { weeks: getProfile().underwritingAssumptions?.assumedClosingWeeks ?? DEFAULT_CLOSING_WEEKS, date: null } : (closingFilled && w.closingDate === closingFilled.date ? closingFilled : null)}>
           {restored && (

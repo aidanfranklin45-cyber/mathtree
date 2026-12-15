@@ -30,7 +30,7 @@ export const HOW_ASSUMPTIONS_WORK: Array<{ title: string; points: string[] }> = 
     title: 'County records and original files',
     points: [
       "County figures come from public records. A parcel held by a different owner than the primary parcel is flagged, and building area may overlap between the county's two building lists, so compare it with your offering memorandum.",
-      'The original files are kept privately with the property.',
+      'The original files are read and then discarded. What was read from each, with the line and page it came from, is kept with the property.',
     ],
   },
 ];
