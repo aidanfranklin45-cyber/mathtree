@@ -14,7 +14,7 @@ interface DiligenceTabProps {
   onOpenEdit: () => void;
   /** Opens the reader to add documents to this property. */
   onAddDocuments: () => void;
-  /** Changes when original files are stored, so the list reads itself again. */
+  /** Changes when the list of documents stored before #193 should be read again. */
   docsVersion: number;
 }
 
