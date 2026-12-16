@@ -11,6 +11,7 @@
 
 import { KEYS, parseClosingDate, stated } from '../../../supabase/functions/_shared/inputRequirements';
 import type { InputBasis } from '../../../supabase/functions/_shared/underwritingAssumptions';
+import { countyCrossCheck, countyCrossCheckSummary } from './countyCrossCheck';
 
 export type LedgerGroup = 'project' | 'standard';
 export type LedgerMode = 'entered' | 'document' | 'copied' | 'live' | 'assumed';
@@ -261,6 +262,17 @@ export function buildAssumptionLedger(a: Args): LedgerRow[] {
         : src?.method === 'picked' ? 'You picked it from the county address list'
         : "From the county's records",
     });
+    // The tie-out: where the county record and a document state the same fact about the property, whether they agree
+    const checks = countyCrossCheck(a.stored);
+    const summary = countyCrossCheckSummary(checks);
+    if (summary) {
+      rows.splice(rows.findIndex((r) => r.id === 'parcel') + 1, 0, {
+        id: 'countyCheck', label: 'County cross-check', value: summary,
+        effect: checks.map((c) => c.detail).join(' · '),
+        group: 'project', mode: 'document',
+        source: "The county's parcel record compared with your documents (shown only; it changes no number)",
+      });
+    }
   } else if (address) {
     rows.splice(1, 0, { id: 'parcel', label: 'County parcel', value: 'Not found yet', effect: 'No county record matched this address, so no county figures are used. It is checked again when the deal page opens.', group: 'project', mode: 'assumed', source: "The county's records have not been matched" });
   }
