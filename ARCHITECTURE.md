@@ -220,7 +220,8 @@ Owner decisions carried over from the retired plan docs (still in git history). 
   percentage, extra opex, and value by cap rate or a typed ARV.
 - **PDF brief.** Computed from facts with the shared engine; no stored metrics.
   One story, in the order a lender asks: page 1 the stoplight and key terms, then the pro forma with its charts and where each number came
-  from, then leverage, then the Monte Carlo. The ratings are about the investor's target rate (the profile's discount rate, also what the Monte Carlo
+  from, then leverage, then the Monte Carlo. Sheet 1 is 11 x 17 portrait (CSS named page `lead`): the overview on top and the pro forma with
+  its charts centered below, at the same width as the letter-landscape pages that follow. The ratings are about the investor's target rate (the profile's discount rate, also what the Monte Carlo
   measures runs against; the app calls it the target rate everywhere users read). Yellow is the common answer: green needs 1 point or more above
   target, red only more than 3 points below, yellow between. The green band, the red distance and a coverage floor (income under 0.80x of the loan
   payment is red whatever the yield) are all investor profile settings (`stoplightBandPoints`, `stoplightRedPoints`, `stoplightCoverageFloor`, stored in
