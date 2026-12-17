@@ -17,9 +17,13 @@ const orNP = (v: string | null | undefined): string => (v && v.trim() ? v : NP);
 /**
  * Print sizes are tuned for readability: body 12px, tables 11.5px, headline figures 17-22px (roughly 9pt and up on paper).
  * Each major section starts a new landscape page (`.pg`); fine print (methodology and disclosures) closes the document.
+ * The deal brief's first sheet (`.lead`) is 11 x 17 portrait: two letter-landscape pages stacked, the overview on top and the pro forma
+ * in the middle, at the same width as every other page.
  */
 export const BRIEF_CSS = `
 @page { size: letter landscape; margin: 8mm 10mm; }
+@page lead { size: 11in 17in; margin: 8mm 10mm; }
+.brief .lead { page: lead; }
 .brief { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; font-size: 12px; color: #0f172a; background: #ffffff; padding: 16px 22px; max-width: 1180px; margin: 0 auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .brief * { box-sizing: border-box; }
 .brief ::selection { background: #bae6fd; color: #0f172a; }
@@ -134,6 +138,7 @@ div.notes { padding-left: 10px; }
 .brief .fine ul.cols li { break-inside: avoid; margin-bottom: 2px; }
 .brief .pf.dense th, .brief .pf.dense td { padding: 2px 5px; font-size: 9.5px; }
 @media print { .brief { padding: 0; max-width: none; } .brief .toolbar { display: none; } }
+@media print { .brief .lead { display: flex; flex-direction: column; min-height: calc(17in - 20mm); } .brief .lead > .pf { margin-top: auto; margin-bottom: auto; } }
 @media screen and (max-width: 900px) { .brief .score { grid-template-columns: repeat(3, 1fr); } .brief .cards { grid-template-columns: 1fr; } .brief .mcg { grid-template-columns: repeat(2, 1fr); } .brief { overflow-x: auto; } .brief .fine ol { columns: 1; } }
 `;
 
@@ -987,7 +992,8 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
         </div>
       )}
 
-      {/* PAGE 1: executive summary. The light, the headline numbers, the key terms, the county record, the flags */}
+      {/* SHEET 1 (11 x 17): executive summary on top, the pro forma in the middle, the figures that defend it below */}
+      <div className="lead">
       <div className="hdr">
         <div>
           <div className="row">
@@ -1027,8 +1033,8 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
         </div>
       )}
 
-      {/* PAGE 2: pro-forma, the figures that defend it, then where every number came from */}
-      <div className={`box split pf pg${m.proj.length > 18 ? ' dense' : ''}`}>
+      {/* The pro forma and the figures that defend it, centered in the rest of the sheet */}
+      <div className={`box split pf${m.proj.length > 18 ? ' dense' : ''}`}>
         <div className="bh"><span>📊 {m.holdYears}-Year Pro-Forma Forecast</span><span className="sub">Calendar-Year Cash Flow Waterfall</span></div>
         <table>
           <thead>
@@ -1063,8 +1069,9 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
         </table>
         <ProFormaCharts m={m} />
       </div>
+      </div>
 
-      {/* PAGE 3: where the numbers come from, and the notes on how the pro forma was built */}
+      {/* PAGE 2: where the numbers come from, and the notes on how the pro forma was built */}
       <div className="pg">
         <SourcesTable m={m} />
         <NotesBox m={m} />
