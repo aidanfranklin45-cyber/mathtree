@@ -66,7 +66,7 @@ modules, so it runs in both Vite and Deno). Siblings: `monte-carlo.ts`, `remodel
 - `computeDealMetrics(deal, overrides?)` runs `calculateProjections(assetClass, inputs)` and maps it to `DealMetrics`
   (bounded memo keyed by the exact inputs). What-ifs, scenarios and remodels are just `overrides`.
 - Other entry points are re-exported from `src/lib/engine/index.ts` (sensitivity, down-payment matrix, tax/MACRS,
-  amortization, IRR/NPV, refinance, target-price solver, scenario variants, portfolio aggregation, risk audit,
+  amortization, IRR/NPV, refinance, target-price solver, scenario variants, pooled portfolio IRR, risk audit,
   `runMonteCarlo` / `createMonteCarloRunner`).
 
 **Asset classes** (`normalizeAssetClass`): `single-family`, `multi-unit`, `commercial` (gross / NNN leases), `storage`.
@@ -82,6 +82,7 @@ modules, so it runs in both Vite and Deno). Siblings: `monte-carlo.ts`, `remodel
 | Cap rate | NOI ÷ current property value × 100; **going-in cap uses the first full year** |
 | DSCR | NOI ÷ debt service (null with no debt); **headline DSCR = first full year** (`firstFullYear`) |
 | IRR / NPV | `calculateIRR` / `calculateNPV` on equity cash flows incl. `exitProceedsNet` at exit (value less selling costs less loan balance) |
+| Portfolio IRR | One money-weighted IRR (`computePooledIrr` → `pooledIrr.ts`): each deal's equity flows dated from its closing month to its own exit, summed by date, one IRR solved. Never an average of deal IRRs; losing deals count; a deal that can't be computed is listed as not included with what it is missing; null (shown N/A) when it can't be solved |
 | Lease rent | `resolveLeaseMonthlyRent`: explicit leases with escalations; at expiry a lease renews on current terms unless it states extension / vacancy-then-re-let (`leaseExpiry.ts`) |
 
 Year 1 can be a partial year (`operatingMonths`), which is why headline ratios use the first full year.

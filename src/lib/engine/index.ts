@@ -23,7 +23,6 @@ export {
   calculateRefinanceEvent,
   solveTargetPurchasePrice,
   generateScenarioVariants,
-  aggregatePortfolio,
   auditDealRisks,
   normalizeAssetClass,
   resolveLeaseMonthlyRent,
@@ -41,6 +40,8 @@ export type {
   LeaseScheduleCache,
   MissingInput,
 } from '@engine/math-engine.ts';
+export { calculatePooledIrr, solveDatedIrr, dealEquityFlows, poolFlows, datedNpv } from '@engine/pooledIrr.ts';
+export type { DatedFlow, PooledDealResult } from '@engine/pooledIrr.ts';
 export { calculateNapkin } from '@engine/napkin.ts';
 export type { Napkin } from '@engine/napkin.ts';
 export { calculateLenderMetrics, LENDER_STRESS } from '@engine/lender.ts';

@@ -11,5 +11,7 @@
  *                costs are stated, not assumed
  *  2026-10-05.1  an apartment building is valued on its income at the exit cap rate (was: appreciation; single-family keeps appreciation);
  *                other income besides rent is an input (grows with rent, takes vacancy, carries no expense ratio)
+ *  2026-12-18.1  portfolio IRR is one money-weighted IRR on the deals' pooled, dated equity flows (was: average of deal IRRs above 0%);
+ *                aggregatePortfolio removed
  */
-export const ENGINE_VERSION = '2026-10-05.1';
+export const ENGINE_VERSION = '2026-12-18.1';

@@ -1,6 +1,6 @@
 import type { DealRecord } from '../math/types';
 import { resolvePointInTimeDealMetrics } from '../math/pointInTime';
-import { tryComputeDealMetrics } from '../engine/compute';
+import { computePooledIrr, type PooledIrrResult } from '../engine/compute';
 
 /**
  * The four dashboard headline tiles, as one pure function. The dashboard and the portfolio brief both call this,
@@ -17,7 +17,10 @@ export interface PortfolioKpis {
   avgCoc: number;
   pipelineVal: number;
   pipelineCount: number;
-  blendedIrr: number;
+  /** Money-weighted IRR of the pipeline deals' pooled, dated equity flows (percent, one decimal); null when it cannot be computed. */
+  pooledIrr: number | null;
+  /** The pipeline deals the pooled IRR covers, and those left out with what each is missing. */
+  pooledIrrDeals: Pick<PooledIrrResult, 'included' | 'excluded'>;
 }
 
 export function computePortfolioKpis(deals: DealRecord[], today: Date = new Date()): PortfolioKpis {
@@ -48,20 +51,14 @@ export function computePortfolioKpis(deals: DealRecord[], today: Date = new Date
   // 2. Pipeline metrics
   const pipelineDeals = deals.filter((d) => d.status !== 'owned');
   let pipelineVal = 0;
-  let sumIrr = 0;
-  let countIrr = 0;
 
   pipelineDeals.forEach((d) => {
     const price = Number(d.purchase_price) || Number(d.inputs?.purchasePrice || 0);
     pipelineVal += price;
-    const irr = tryComputeDealMetrics(d)?.irr || 0;
-    if (irr > 0) {
-      sumIrr += irr;
-      countIrr++;
-    }
   });
 
-  const blendedIrr = countIrr > 0 ? sumIrr / countIrr : 0;
+  // One IRR on the pooled, dated cash flows of every pipeline deal, losing deals included (not an average of each deal's IRR)
+  const pooled = computePooledIrr(pipelineDeals);
 
   return {
     ownedVal: Math.round(ownedVal),
@@ -73,6 +70,7 @@ export function computePortfolioKpis(deals: DealRecord[], today: Date = new Date
     avgCoc: Math.round(avgCoc * 10) / 10,
     pipelineVal: Math.round(pipelineVal),
     pipelineCount: pipelineDeals.length,
-    blendedIrr: Math.round(blendedIrr * 10) / 10,
+    pooledIrr: pooled.irr === null ? null : Math.round(pooled.irr * 10) / 10,
+    pooledIrrDeals: { included: pooled.included, excluded: pooled.excluded },
   };
 }

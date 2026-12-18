@@ -83,9 +83,14 @@ export const PortfolioBrief: React.FC<{ model: PortfolioModel; onPrint?: () => v
         <div className="tile"><p className="tl">Owned Debt &amp; Leverage</p><p className="tv">{cur(k.ownedDebt)}</p><p className="sub">Blended LTV: <strong>{k.ownedLtv}%</strong></p></div>
         <div className="tile"><p className="tl">Owned Net Cash Flow</p><p className="tv" style={{ color: cfColor(k.ownedCashflow) }}>{cur(k.ownedCashflow)}/yr</p><p className="sub">CoC Yield: <strong>{k.ownedEquity > 0 ? `${k.avgCoc}%` : 'N/M'}</strong></p></div>
         <div className="tile"><p className="tl">Pipeline Deal Volume</p><p className="tv" style={{ color: '#0284c7' }}>{cur(k.pipelineVal)}</p><p className="sub">Active Prospects: <strong>{k.pipelineCount} Deals</strong></p></div>
-        <div className="tile"><p className="tl">Target Pipeline Return</p><p className="tv" style={{ color: '#0284c7' }}>{k.blendedIrr > 0 ? `${k.blendedIrr}%` : 'N/A'}</p><p className="sub">Average 10-Yr IRR</p></div>
+        <div className="tile"><p className="tl">Pooled IRR (money-weighted)</p><p className="tv" style={{ color: k.pooledIrr !== null && k.pooledIrr < 0 ? '#dc2626' : '#0284c7' }}>{k.pooledIrr !== null ? `${k.pooledIrr}%` : 'N/A'}</p><p className="sub">Covers <strong>{k.pooledIrrDeals.included.length} of {k.pipelineCount}</strong> pipeline deals</p></div>
         <div className="tile"><p className="tl">Owned Physical Footprint</p><p className="tv">{m.footprintAcres > 0 ? `${m.footprintAcres.toFixed(2)} Ac` : NP}</p><p className="sub">{m.footprintSqFt > 0 ? `${Math.round(m.footprintSqFt).toLocaleString()} Sq Ft` : `Sq Ft: ${NP}`}</p></div>
       </div>
+      {k.pooledIrrDeals.excluded.length > 0 && (
+        <p className="sub" style={{ margin: '4px 0 8px 0' }}>
+          Not included in the pooled IRR: {k.pooledIrrDeals.excluded.map((x) => `${x.title} (${x.reason})`).join('; ')}
+        </p>
+      )}
 
       <div className="box split">
         <div className="bh" style={{ background: '#064e3b' }}><span>🏛️ Owned Operating Holdings — Performance &amp; Equity Register ({m.owned.length} Assets)</span><span className="sub" style={{ color: '#fff' }}>In-Place GAV: {cur(k.ownedVal)}</span></div>
