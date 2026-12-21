@@ -1,0 +1,38 @@
+# Runs the engine's golden and required-input tests on PRs that touch the engine, and checks that a change to computed numbers comes
+# with an ENGINE_VERSION bump. Two test files only, never the full suite (AGENTS.md).
+
+name: Engine guard
+on:
+  pull_request:
+    # "edited" so that adding [no-number-change] to the description re-runs the check
+    types: [opened, synchronize, reopened, edited]
+    paths:
+      - 'supabase/functions/_shared/**'
+      - 'src/lib/engine/**'
+      - 'scripts/checkEngineVersion.js'
+      - '.github/workflows/engine-guard.yml'
+permissions:
+  contents: read
+concurrency:
+  group: engine-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  engine_guard:
+    runs-on: ubuntu-latest
+    steps:
+      # The PR's merge commit and its parents: HEAD^1 is the base branch, so the diff is exactly what the PR changes
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Engine tests
+        run: npx vitest run src/lib/engine/engine.golden.test.ts src/lib/engine/inputRequirements.test.ts --reporter=dot
+      - name: Check ENGINE_VERSION against the golden snapshot
+        if: ${{ !cancelled() }} # report this too when a test fails
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/checkEngineVersion.js HEAD^1
