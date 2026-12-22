@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
@@ -56,5 +57,9 @@ export default defineConfig({
   server: {
     port: 3000,
     open: true,
+  },
+  test: {
+    // The app fills nothing from the profile until it has loaded (#222); tests run as if an empty profile has loaded
+    setupFiles: ['src/test/profileLoaded.ts'],
   },
 });

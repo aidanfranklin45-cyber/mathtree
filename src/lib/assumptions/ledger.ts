@@ -10,7 +10,7 @@
  */
 
 import { KEYS, parseClosingDate, stated } from '../../../supabase/functions/_shared/inputRequirements';
-import type { InputBasis } from '../../../supabase/functions/_shared/underwritingAssumptions';
+import { isStartingPointReason, type InputBasis } from '../../../supabase/functions/_shared/underwritingAssumptions';
 
 export type LedgerGroup = 'project' | 'standard';
 export type LedgerMode = 'entered' | 'document' | 'copied' | 'live' | 'assumed';
@@ -185,7 +185,9 @@ export function buildAssumptionLedger(a: Args): LedgerRow[] {
       const b = a.filledBasis[filledKey];
       rows.push({
         id: d.id, label: d.label, value, effect: effects[d.id], group: 'standard', mode: 'live', reason: b?.rationale,
-        source: b?.source === 'county_record' ? 'County value times your rate (follows your profile)' : 'Your profile (follows it)',
+        source: b?.source === 'county_record' ? 'County value times your rate (follows your profile)'
+          // A labelled starting point the owner has not set in their profile is not "theirs" yet, so it is not called that
+          : isStartingPointReason(b?.rationale) ? 'Starting point (not yet confirmed in your profile)' : 'Your profile (follows it)',
       });
       continue;
     }

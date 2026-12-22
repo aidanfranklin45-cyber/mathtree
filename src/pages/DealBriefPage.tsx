@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase/client';
 import { mapSupabaseDeal } from '../stores/useDealStore';
-import { fetchProfile, getProfile } from '../lib/profile';
+import { fetchProfile, getProfile, loadSignedOutProfile } from '../lib/profile';
 import { buildBriefModel, type LeaseRow, type ParcelRow } from '../lib/export/buildBriefModel';
 import { DealBrief, useBriefMonteCarlo } from '../components/brief/DealBrief';
 import { LenderBrief } from '../components/brief/LenderBrief';
@@ -33,6 +33,10 @@ export const DealBriefPage: React.FC<{ publicDemo?: boolean; variant?: 'investor
           const { data: auth } = await supabase.auth.getUser();
           // Lease-expiry defaults feed the engine; load them first so the brief matches the Studio
           if (auth?.user) await fetchProfile(supabase, auth.user).catch(() => undefined);
+          else loadSignedOutProfile();
+        } else {
+          // The public sample brief has no signed-in owner, so no saved profile: the labelled starting points apply
+          loadSignedOutProfile();
         }
 
         const [dealRes, leaseRes, parcelRes] = await Promise.all([

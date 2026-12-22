@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../lib/supabase/client';
-import { fetchProfile, getProfile, resolveHurdleRate } from '../lib/profile';
+import { fetchProfile, getProfile, loadSignedOutProfile, resolveHurdleRate } from '../lib/profile';
 import { loadPortfolioDeals } from '../lib/portfolio/loadDeals';
 import { buildPortfolioModel, type PortfolioParcelRow } from '../lib/export/buildPortfolioModel';
 import { PortfolioBrief } from '../components/brief/PortfolioBrief';
@@ -21,7 +21,7 @@ export const PortfolioBriefPage: React.FC = () => {
       try {
         const { data: auth } = await supabase.auth.getUser();
         // Profile first: its lease-expiry defaults feed the engine, and it supplies the investor name, entity and hurdle rate
-        const profile = auth?.user ? await fetchProfile(supabase, auth.user).catch(() => getProfile(auth.user)) : getProfile();
+        const profile = auth?.user ? await fetchProfile(supabase, auth.user).catch(() => getProfile(auth.user)) : loadSignedOutProfile();
         const { deals } = await loadPortfolioDeals();
         const ids = deals.map((d) => d.id);
         const parcelRes = ids.length > 0 ? await supabase.from('parcels').select('*').in('deal_id', ids) : { data: [], error: null };
