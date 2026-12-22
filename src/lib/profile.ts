@@ -4,7 +4,7 @@
 
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase/client';
 import { setExpiryDefaults } from './engine/expiryDefaults';
-import { setAssumptionDefaults } from './engine/assumptionDefaults';
+import { setAssumptionDefaults, markAssumptionDefaultsFailed } from './engine/assumptionDefaults';
 import { normalizeExpiryDefaults, type ExpiryMode } from '../../supabase/functions/_shared/leaseExpiry';
 import { sanitizeAssumptions, suggestedStartingPoints, type UnderwritingAssumptions } from '../../supabase/functions/_shared/underwritingAssumptions';
 
@@ -206,12 +206,19 @@ export async function fetchProfile(supabaseClient?: any, currentUser?: any): Pro
   // Fallback: Direct DB query via supabase client if edge function unreachable
   if (supabaseClient && currentUser && currentUser.id) {
     try {
-      const { data: row } = await supabaseClient
+      const { data: row, error: rowError } = await supabaseClient
         .from('profiles')
         .select('*')
         .eq('id', currentUser.id)
         .maybeSingle();
+      if (rowError) throw rowError;
 
+      if (!row) {
+        // Read successfully, and nothing saved yet: a profile known to be empty, so the labelled starting points apply
+        cachedProfile = sanitizeProfile({ ...cachedProfile });
+        hasFetchedFromBackend = true;
+        return { ...cachedProfile };
+      }
       if (row) {
         const prefs = (row.preferences && typeof row.preferences === 'object') ? row.preferences : {};
         cachedProfile = sanitizeProfile({
@@ -235,7 +242,20 @@ export async function fetchProfile(supabaseClient?: any, currentUser?: any): Pro
     }
   }
 
-  return getProfile(currentUser);
+  // Neither path could read the profile. Properties that rely on it keep asking rather than run on figures the owner never set
+  // (profile settings carried on the session itself still apply, and a profile loaded earlier stays in use).
+  const fallback = getProfile(currentUser);
+  if (!hasFetchedFromBackend) markAssumptionDefaultsFailed();
+  return fallback;
+}
+
+/**
+ * A visit with no signed-in owner (the demo and the public sample brief) has no saved profile: it is known to be empty, so the labelled
+ * starting points apply. Signed-in visits load theirs with `fetchProfile` instead.
+ */
+export function loadSignedOutProfile(): InvestorProfile {
+  cachedProfile = sanitizeProfile({ ...cachedProfile });
+  return { ...cachedProfile };
 }
 
 /**

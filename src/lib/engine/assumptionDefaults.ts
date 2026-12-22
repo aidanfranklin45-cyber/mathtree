@@ -4,10 +4,10 @@
  *
  * A property that does not state an assumption the engine needs (vacancy, expense ratio, selling costs, reserves, carrying costs, ...) is
  * computed with the owner's assumption for it, live: change the assumption in the profile and every property that relies on it follows.
- * Facts about a deal (closing date, the loan, a lease's rent) are never filled from here.
+ * Facts about a deal (closing date, the loan, a lease's rent) are never filled from here. Before the profile has loaded nothing is filled.
  */
 import { useSyncExternalStore } from 'react';
-import { suggestedStartingPoints, type UnderwritingAssumptions } from '../../../supabase/functions/_shared/underwritingAssumptions';
+import type { UnderwritingAssumptions } from '../../../supabase/functions/_shared/underwritingAssumptions';
 
 export interface AssumptionDefaults {
   assumptions: UnderwritingAssumptions;
@@ -28,20 +28,38 @@ export interface AssumptionDefaults {
 export const isEmptyAssumptions = (a: UnderwritingAssumptions | null | undefined): boolean =>
   !a || (Object.keys(a.assets ?? {}).length === 0 && a.taxRate === undefined && a.propertyTaxRatePercent === undefined && a.assumedClosingWeeks === undefined);
 
-// Before the profile has loaded, the starting points apply, with the same target rate and hold the profile itself shows by default
-let current: AssumptionDefaults = { assumptions: suggestedStartingPoints(null), discountRate: 8, exitYear: 10, stoplightBandPoints: 1, stoplightRedPoints: 3, stoplightCoverageFloor: 0.8, minDscr: 1.25 };
+/**
+ * Whether the owner's profile is known yet. Until it is `loaded`, nothing here is used to fill a property (the engine asks for what is
+ * missing instead), so no screen ever shows a number built on figures the owner never set. `failed` means the profile could not be read.
+ */
+export type AssumptionDefaultsStatus = 'loading' | 'loaded' | 'failed';
+
+// Nothing is known before the profile loads: no figure is held here, so none can leak into a result
+let current: AssumptionDefaults = { assumptions: { assets: {} } };
+let status: AssumptionDefaultsStatus = 'loading';
 let version = 0;
 const listeners = new Set<() => void>();
 
 export const getAssumptionDefaults = (): AssumptionDefaults => current;
 export const getAssumptionDefaultsVersion = (): number => version;
+export const getAssumptionDefaultsStatus = (): AssumptionDefaultsStatus => status;
 
+const notify = () => { version += 1; listeners.forEach((l) => l()); };
+
+/** The owner's profile has loaded (a profile known to be empty included, which gets the labelled starting points). */
 export function setAssumptionDefaults(next: AssumptionDefaults): void {
-  const changed = JSON.stringify(next) !== JSON.stringify(current);
+  const changed = status !== 'loaded' || JSON.stringify(next) !== JSON.stringify(current);
   if (!changed) return;
   current = next;
-  version += 1;
-  listeners.forEach((l) => l());
+  status = 'loaded';
+  notify();
+}
+
+/** The profile could not be read. Properties that rely on it keep asking for those figures; a profile loaded earlier stays in use. */
+export function markAssumptionDefaultsFailed(): void {
+  if (status !== 'loading') return;
+  status = 'failed';
+  notify();
 }
 
 export function subscribeAssumptionDefaults(l: () => void): () => void {
