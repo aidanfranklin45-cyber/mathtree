@@ -42,5 +42,5 @@ export const computeTaxMetrics = (deal: Deal, overrides?: Record<string, any>) =
 export const calculateRefinanceEvent = (asset: string, inputs: Record<string, any>, year: number, ltv: number, rate: number, term: number, closingCostPercent: number) =>
   engine.calculateRefinanceEvent(asset, withLegacyDefaults(asset, inputs), year, ltv, rate, term, closingCostPercent);
 
-export const calculateHoldingPeriodWealth = (inputs: Record<string, any>, projections: any[], amortizationSchedule: any[], holdYear?: number) =>
-  engine.calculateHoldingPeriodWealth(withLegacyDefaults('commercial', inputs), projections, amortizationSchedule, holdYear);
+export const calculateHoldingPeriodWealth = (inputs: Record<string, any>, results: any, holdYear: number) =>
+  engine.calculateHoldingPeriodWealth(withLegacyDefaults('commercial', inputs), results, holdYear);

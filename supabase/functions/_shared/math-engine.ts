@@ -38,6 +38,43 @@ export function ni(v: unknown, fallback = 0): number {
   return isNaN(parsed) ? fallback : parsed;
 }
 
+/** A value that can't be read as a number: the screen asks for it again, naming what was typed, instead of the engine using 0. */
+function unreadable(key: string, label: string, raw: unknown): IncompleteInputsError {
+  return new IncompleteInputsError([{ key, label: `${label}: "${String(raw)}" is not a number`, kind: 'fact', why: 'The engine reads only numbers; it will not guess what was meant.' }]);
+}
+
+/**
+ * An amount the owner stated, read strictly, the same way `checkEngineInputs` reads required inputs (`Number`): blank means not
+ * stated (undefined); "1,200", "$950" or "3%" are refused with what was typed, never read as 0 or as 1. The first key with a value wins.
+ */
+function amount(inputs: Record<string, any>, label: string, ...keys: string[]): number | undefined {
+  for (const k of keys) {
+    const v = inputs[k];
+    if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) continue;
+    const num = Number(v);
+    if (!Number.isFinite(num)) throw unreadable(k, label, v);
+    return num;
+  }
+  return undefined;
+}
+
+/**
+ * An optional amount stated under several names, picked the way the old `parseFloat(a || b || c || 0)` did (the first truthy value),
+ * then read strictly with `amount`. Not stated under any name means none (0): these are income lines that may simply not apply.
+ */
+function firstAmount(inputs: Record<string, any>, label: string, ...keys: string[]): number {
+  const k = keys.find((key) => inputs[key]);
+  return k === undefined ? 0 : (amount(inputs, label, k) ?? 0);
+}
+
+/** A value `checkEngineInputs` has already required. If it is somehow absent or unreadable, refuse; never `?? <number>`. */
+function requireStated(inputs: Record<string, any>, label: string, ...keys: string[]): number {
+  const v = stated(inputs, ...keys);
+  if (v === undefined) throw new IncompleteInputsError([{ key: keys[0], label, kind: 'assumption', why: 'Required before the engine runs.' }]);
+  if (!Number.isFinite(v)) throw unreadable(keys[0], label, keys.map((k) => inputs[k]).find((x) => x !== undefined));
+  return v;
+}
+
 export function normalizeAssetClass(raw: unknown): string {
   const s = String(raw || 'commercial').toLowerCase().trim();
   if (s.includes('single') || s.includes('residential') || s === 'sf') return 'single-family';
@@ -714,16 +751,19 @@ export function calculateProjections(
   const rawInterruptions: any[] = Array.isArray(inputs.tenantInterruptions) ? inputs.tenantInterruptions : inputs.tenantInterruption ? [inputs.tenantInterruption] : [];
   const assetType = normalizeAssetClass(rawAssetType);
 
-  const purchasePrice = parseFloat(inputs.purchasePrice) || 0;
-  const rehabCosts = parseFloat(inputs.rehabCosts) || parseFloat(inputs.rehabBudget) || 0;
-  const closingCosts = parseFloat(inputs.closingCosts) || 0;
+  // Amounts are read strictly (see `amount`): a value that is not a number ("$9,000", "1,200") is asked for again, never read as 0 or 1.
+  // Rehab and closing costs are optional (not stated = none); `rehabBudget` is read when `rehabCosts` gives nothing, as before.
+  const purchasePrice = requireStated(inputs, 'Purchase price', 'purchasePrice');
+  const rehabCosts = amount(inputs, 'Rehab costs', 'rehabCosts') || amount(inputs, 'Rehab budget', 'rehabBudget') || 0;
+  const closingCosts = amount(inputs, 'Closing costs', 'closingCosts') || 0;
   // Everything below was checked present by `checkEngineInputs`; `?? 0` only covers values that do not apply (no rent growth with leases).
   // The loan's payment runs over its own amortization. The maturity is a separate fact, checked against the hold.
   const interestRate = stated(inputs, 'interestRate') ?? 0;
   const loanTerm = Math.floor(stated(inputs, ...KEYS.amortization) ?? stated(inputs, ...KEYS.maturity) ?? 0);
   const vacancyRate = stated(inputs, ...KEYS.vacancy) ?? 0;
   // With no stated appreciation (income-valued property whose NOI is not positive) the value is held at cost, never grown by a guess.
-  const appreciationRate = stated(inputs, 'appreciationRate') ?? 0;
+  // A stated rate that is not a number ("3%") is asked for again, not replaced by a guess.
+  const appreciationRate = amount(inputs, 'Appreciation (% a year)', 'appreciationRate') ?? 0;
   const rentGrowth = stated(inputs, ...KEYS.rentGrowth) ?? 0;
   const expenseRatio = stated(inputs, ...KEYS.expenseRatio) ?? 0;
   const sellingCostPct = stated(inputs, ...KEYS.sellingCost) ?? 0;
@@ -732,12 +772,12 @@ export function calculateProjections(
     ? (parseFloat(rawExpenseGrowth) || 0)
     : undefined;
 
-  const rawHoldingPeriod = Math.floor(stated(inputs, ...KEYS.hold) ?? 1);
+  const rawHoldingPeriod = Math.floor(requireStated(inputs, 'Hold period (years)', ...KEYS.hold));
   const holdingPeriod = Math.max(1, Math.min(30, rawHoldingPeriod));
   const exitYear = Math.max(1, Math.min(holdingPeriod, parseInt(inputs.exitYear || holdingPeriod, 10)));
 
-  const arv = parseFloat(inputs.arv) || 0;
-  const assessedBasis = parseFloat(inputs.totalAssessedValue) || parseFloat(inputs.combinedAssessedValue) || 0;
+  const arv = amount(inputs, 'After-repair value', 'arv') || 0;
+  const assessedBasis = amount(inputs, 'Total assessed value', 'totalAssessedValue') || amount(inputs, 'Combined assessed value', 'combinedAssessedValue') || 0;
 
   // Day 1 Valuation Industry Standard:
   // Day 1 property value is strictly the contract acquisition cost (purchase price / as-is basis).
@@ -752,12 +792,16 @@ export function calculateProjections(
   // Revenue Resolution
   let year1GrossIncome = 0;
   const unitCount = parseInt(inputs.unitCount || inputs.numUnits || inputs.totalUnits || 0, 10);
-  const storageRent = parseFloat(inputs.storageRentPerUnit || inputs.storageRent || 0);
-  const rentPerSqFt = parseFloat(inputs.rentPerSqFt || 0);
-  const totalSqFt = parseFloat(inputs.totalSqFt || inputs.storageSqFt || inputs.gla || 0);
-  const explicitGrossAnnual = parseFloat(inputs.grossRentAnnual || inputs.grossRevenueAnnual || inputs.annualRent || inputs.grossAnnualRent || 0);
-  const explicitGrossMonthly = parseFloat(inputs.grossRentPerMonth || inputs.grossRentMonthly || inputs.monthlyGrossRent || 0);
-  const explicitStorageMonthly = parseFloat(inputs.storageGrossRentMonthly || inputs.grossStorageRentMonthly || 0);
+  const storageRent = firstAmount(inputs, 'Storage rent per unit', 'storageRentPerUnit', 'storageRent');
+  const rentPerSqFt = firstAmount(inputs, 'Rent per sq ft', 'rentPerSqFt');
+  const totalSqFt = firstAmount(inputs, 'Total sq ft', 'totalSqFt', 'storageSqFt', 'gla');
+  const explicitGrossAnnual = firstAmount(inputs, 'Gross rent (annual)', 'grossRentAnnual', 'grossRevenueAnnual', 'annualRent', 'grossAnnualRent');
+  const explicitGrossMonthly = firstAmount(inputs, 'Gross rent (monthly)', 'grossRentPerMonth', 'grossRentMonthly', 'monthlyGrossRent');
+  const explicitStorageMonthly = firstAmount(inputs, 'Storage gross rent (monthly)', 'storageGrossRentMonthly', 'grossStorageRentMonthly');
+  // Every lease's rent is checked readable here, whichever figure the year-1 income below ends up using.
+  const statedLeases: any[] = Array.isArray(inputs.leases) ? inputs.leases : [];
+  const leaseRents = statedLeases.map((l, i) => amount({ [`leases[${i}].monthlyRent`]: l?.monthlyRent }, `Monthly rent for ${l?.tenantName || `lease ${i + 1}`}`, `leases[${i}].monthlyRent`) ?? 0);
+  const statedMonthlyRent = amount(inputs, 'Monthly rent', 'monthlyRent') ?? 0;
 
   switch (assetType) {
     case 'single-family':
@@ -766,7 +810,7 @@ export function calculateProjections(
       } else if (explicitGrossMonthly > 0) {
         year1GrossIncome = explicitGrossMonthly * 12;
       } else if (inputs.monthlyRent) {
-        year1GrossIncome = parseFloat(inputs.monthlyRent) * 12;
+        year1GrossIncome = statedMonthlyRent * 12;
       }
       break;
     case 'multi-unit':
@@ -775,9 +819,9 @@ export function calculateProjections(
       } else if (explicitGrossMonthly > 0) {
         year1GrossIncome = explicitGrossMonthly * 12;
       } else if (unitCount > 0 && inputs.monthlyRentPerUnit) {
-        year1GrossIncome = unitCount * parseFloat(inputs.monthlyRentPerUnit) * 12;
+        year1GrossIncome = unitCount * firstAmount(inputs, 'Monthly rent per unit', 'monthlyRentPerUnit') * 12;
       } else if (inputs.monthlyRent) {
-        year1GrossIncome = parseFloat(inputs.monthlyRent) * 12;
+        year1GrossIncome = statedMonthlyRent * 12;
       }
       break;
     case 'commercial':
@@ -786,12 +830,9 @@ export function calculateProjections(
       } else if (explicitGrossMonthly > 0) {
         year1GrossIncome = explicitGrossMonthly * 12;
       } else if (Array.isArray(inputs.leases) && inputs.leases.length > 0) {
-        year1GrossIncome = (inputs.leases as Array<{ monthlyRent?: number }>).reduce(
-          (sum, l) => sum + (n(l.monthlyRent) * 12),
-          0
-        );
+        year1GrossIncome = leaseRents.reduce((sum, rent) => sum + rent * 12, 0);
       } else if (inputs.monthlyRent) {
-        year1GrossIncome = parseFloat(inputs.monthlyRent) * 12;
+        year1GrossIncome = statedMonthlyRent * 12;
       }
       break;
     case 'storage':
@@ -1194,8 +1235,7 @@ export function calculateProjections(
           currentPropertyValue = initialPropertyValue;
         }
       } else {
-        const appRate = (appreciationRate !== undefined && !isNaN(appreciationRate)) ? appreciationRate : 2.0;
-        currentPropertyValue = currentPropertyValue * (1 + appRate / 100);
+        currentPropertyValue = currentPropertyValue * (1 + appreciationRate / 100);
       }
     }
 
@@ -1206,8 +1246,7 @@ export function calculateProjections(
     if (remodel) {
       if (remodelDoneByYearEnd(remodel, calYear)) {
         if (remodel.valueMode === 'manual' && remodel.manualValue > 0) {
-          const appRate = !isNaN(appreciationRate) ? appreciationRate : 2.0;
-          currentPropertyValue = remodel.manualValue * Math.pow(1 + appRate / 100, Math.max(0, calYear - remodel.completionYear));
+          currentPropertyValue = remodel.manualValue * Math.pow(1 + appreciationRate / 100, Math.max(0, calYear - remodel.completionYear));
         } else if (remodel.valueMode === 'cap_rate' && !valuedFromIncome && calYear === remodel.completionYear) {
           const cap = remodel.capRatePct > 0 ? remodel.capRatePct : targetCapRate;
           const stabilizedLift = remodel.rentUpliftMonthly * 12 * ((1 - vacancyRate / 100) - (inflationMultiplier === null ? expenseRatio / 100 : 0)) - remodel.extraOpexAnnual;
@@ -2222,25 +2261,20 @@ export function aggregatePortfolio(dealsList: any[]): any {
 // ---------------------------------------------------------------------------
 // 17. Holding Period Wealth Deconstruction
 // ---------------------------------------------------------------------------
-export function calculateHoldingPeriodWealth(inputs: Record<string, any>, projections: any[], amortizationSchedule: any[], holdYear = 1): any {
-  if (!projections || projections.length === 0) return null;
-  const year = Math.max(1, Math.min(projections.length, parseInt(String(holdYear)) || 1));
+/**
+ * Wealth built by a hold year, from `calculateProjections`' result: the price, cash invested and loan are the ones the projections used
+ * (never re-derived from the inputs, so the two cannot disagree, e.g. on `rehabBudget`). `inputs` is read only for the discount rate.
+ */
+export function calculateHoldingPeriodWealth(inputs: Record<string, any>, results: any, holdYear: number): any {
+  const projections: any[] = results?.projections ?? [];
+  if (projections.length === 0) return null;
+  const year = Math.max(1, Math.min(projections.length, Math.floor(Number(holdYear))));
+  if (!Number.isFinite(year)) throw new Error(`calculateHoldingPeriodWealth: hold year "${String(holdYear)}" is not a number`);
   const yearIdx = year - 1;
   const proj = projections[yearIdx];
-  const purchasePrice = parseFloat(inputs.purchasePrice) || 0;
-  const rehabCosts = parseFloat(inputs.rehabCosts) || 0;
-  const closingCosts = parseFloat(inputs.closingCosts) || 0;
-  const rehabFinancingMode = inputs.rehabFinancingMode || (inputs.financeRehabAndClosingCosts ? 'roll_into_loan' : 'out_of_pocket');
-  const isRehabFinanced = rehabFinancingMode === 'roll_into_loan';
-  const totalFinancedBasis = isRehabFinanced ? purchasePrice + rehabCosts + closingCosts : purchasePrice;
-  const downPaymentPercent = resolveDownPaymentPercent(inputs, totalFinancedBasis);
-
-  const downPaymentAmount = totalFinancedBasis * (downPaymentPercent / 100);
-  const initialCashInvested = isRehabFinanced
-    ? downPaymentAmount
-    : (downPaymentAmount + rehabCosts + closingCosts);
-
-  const initialLoan = Math.max(0, isRehabFinanced ? totalFinancedBasis - downPaymentAmount : purchasePrice - downPaymentAmount);
+  const purchasePrice = Number(results.purchasePrice);
+  const initialCashInvested = Number(results.initialCashInvested);
+  const initialLoan = Number(results.loanAmount);
 
   const currentPropertyValue = proj ? proj.propertyValue : purchasePrice;
   const remainingLoanBalance = proj ? proj.loanBalanceRemaining : initialLoan;

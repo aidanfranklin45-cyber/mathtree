@@ -90,7 +90,9 @@ Year 1 can be a partial year (`operatingMonths`), which is why headline ratios u
 amortization, maturity and rate, a lease's rent and escalation) or an owner assumption (vacancy, expense ratio, exit cap or
 appreciation, selling costs, reserves, management fee). Both must be stated on the deal; `calculateProjections` throws
 `IncompleteInputsError` listing what is missing, and the Monte Carlo, monthly schedule and tax module hold the same line. An
-explicit 0 is an answer; blank is not. A loan has one term (the amortization; paid off at the end, counted from the closing date). A separate maturity applies only
+explicit 0 is an answer; blank is not. Amounts are read with `Number()`: a value that is not a number ("1,200", "$950", "3%") is
+refused by name, never read as 0; forms and importers clean what they store. `engine/noInventedNumbers.test.ts` fails on any new
+non-zero fallback (`?? 2`, `|| 10`) in `math-engine.ts` outside its allowlist, each entry with a reason. A loan has one term (the amortization; paid off at the end, counted from the closing date). A separate maturity applies only
 to a balloon and is refused if it falls due before the exit. Land share and tax rate vary by deal and have no default. Every number
 should carry a rationale the owner can show a lender; defaults, where they exist, live in the investor profile and are copied
 onto the deal or overlaid live from it, never in the engine. Tests that are not about requirements build deals with
