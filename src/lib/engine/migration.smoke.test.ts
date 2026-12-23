@@ -59,8 +59,10 @@ describe.each(Object.entries(FIXTURES))('core analysis: %s', (_name: string, dea
     expect(tax.yearlyTaxDetails.length).toBe(p.length);
     expect(seg.yearlyTaxDetails[0].depreciation).toBeGreaterThan(tax.yearlyTaxDetails[0].depreciation);
 
-    const w = calculateHoldingPeriodWealth(inputs, p, m.amortizationSchedule, p.length);
+    const w = calculateHoldingPeriodWealth(inputs, m, p.length);
     const last = p[p.length - 1];
+    expect(w.initialCashInvested).toBe(m.initialCashInvested);
+    expect(w.initialLoan).toBe(m.loanAmount);
     expect(w.totalNetEquity).toBeCloseTo(Math.max(0, last.propertyValue - last.loanBalanceRemaining), 0);
     expect(w.totalNetWealth).toBeCloseTo(w.totalNetEquity + w.cumulativeCashFlow, 0);
 
