@@ -131,6 +131,8 @@ div.notes { padding-left: 10px; }
 .brief .nkf { font-size: 10px; color: #92400e; font-weight: 600; margin-top: 4px; line-height: 1.35; }
 .brief .clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .brief .fine { break-inside: auto; page-break-inside: auto; }
+.brief .fine .tail { break-inside: avoid; page-break-inside: avoid; }
+@media print { .brief .fine ol, .brief .fine ul, .brief .fine ul.cols { font-size: 8.5px; line-height: 1.28; } .brief .fine ul.cols { columns: 3; } .brief .fine .tail > ul { columns: 2; column-gap: 24px; } .brief .fine li { margin-bottom: 2px; } .brief .fine p { margin-top: 2px; font-size: 8px; } .brief .fine .foot { margin-top: 3px; } }
 .brief .fine ul.cols { columns: 2; column-gap: 24px; font-size: 9px; color: #475569; margin: 0 0 6px 0; padding-left: 16px; line-height: 1.4; }
 .brief .fine ul.cols li { break-inside: avoid; margin-bottom: 2px; }
 .brief .pf.dense th, .brief .pf.dense td { padding: 2px 5px; font-size: 9.5px; }
@@ -156,8 +158,18 @@ div.notes { padding-left: 10px; }
 .brief .p1 .pf th, .brief .p1 .pf td { padding: 1px 5px; font-size: 9.5px; line-height: 1.3; }
 .brief .p1 .mcg { padding: 5px 6px 4px 6px !important; gap: 6px; }
 .brief .p1 .mcg .mct { padding: 3px 8px !important; }
-.brief .p2 .nkr { padding-top: 2px; padding-bottom: 2px; }
-.brief .p2 .src td { padding-top: 1px; padding-bottom: 1px; }
+.brief .mcols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+.brief .math table { font-size: 12.5px; line-height: 1.35; }
+.brief .math td { padding: 5.5px 8px; vertical-align: top; }
+.brief .math .how { font-size: 11px; color: #475569; }
+.brief .math .how strong { font-weight: 700; }
+/* long sources (notes written by the owner or quoted from documents) are set tighter so the page still holds them */
+.brief .math.tight table { font-size: 11px; line-height: 1.3; }
+.brief .math.tight td { padding: 3px 7px; }
+.brief .math.tight .how { font-size: 9.5px; }
+.brief .math .grp td { background: #f1f5f9; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; color: #475569; padding-top: 4px; }
+.brief .math .sum td { background: #ecfdf5; font-weight: 800; }
+.brief .math tr { break-inside: avoid; }
 @media print { .brief { padding: 0; max-width: none; } .brief .toolbar { display: none; } }
 @media screen and (max-width: 900px) { .brief .score { grid-template-columns: repeat(3, 1fr); } .brief .cards { grid-template-columns: 1fr; } .brief .mcg { grid-template-columns: repeat(2, 1fr); } .brief { overflow-x: auto; } .brief .fine ol { columns: 1; } }
 `;
@@ -983,26 +995,96 @@ const NotesBox: React.FC<{ m: BriefModel }> = ({ m }) => {
   );
 };
 
-/** Where every figure comes from, in two columns so the page stays short. */
-const SourcesTable: React.FC<{ m: BriefModel }> = ({ m }) => {
-  if (m.figureSources.length === 0) return null;
-  const half = Math.ceil(m.figureSources.length / 2);
-  const cols = [m.figureSources.slice(0, half), m.figureSources.slice(half)];
+/**
+ * The first full year's arithmetic and the source of every figure, in one table: each input stands on the line where it is used, with where it
+ * came from beside it. Inputs the three steps do not use are listed below them, so none is left out.
+ */
+const MathAndSources: React.FC<{ m: BriefModel }> = ({ m }) => {
+  const k = m.napkin;
+  const v = m.napkinVerdict;
+  const left = new Map(m.figureSources.map((r) => [r.label, r]));
+  type Line = { label: string; value: string; how?: string; source?: string; reason?: string; strong?: boolean; color?: string };
+  const worked = (label: string, value: string, how: string, extra: Partial<Line> = {}): Line => ({ label, value, how, source: 'Calculated', ...extra });
+  /** A line for a recorded input, taken out of the list so it prints once. */
+  const input = (ledger: string): Line[] => {
+    const r = left.get(ledger);
+    if (!r) return [];
+    left.delete(ledger);
+    return [{ label: r.label, value: r.value, source: r.source, reason: r.reason }];
+  };
+  /** A calculated line that carries the source of the input behind it. */
+  const from = (ledger: string, line: Line): Line => {
+    const r = input(ledger)[0];
+    return r ? { ...line, source: r.source, reason: r.reason } : line;
+  };
+
+  const rentUsed = left.get('Rent in the pro forma');
+  left.delete('Rent in the pro forma');
+  const earns: Line[] = [];
+  if (k.units && k.avgRentMonthly !== null) {
+    if (k.units.label === 'unit') earns.push({ label: 'Units', value: k.units.count.toLocaleString() });
+    const grew = k.enteredRentMonthly !== null && Math.abs(k.enteredRentMonthly - k.avgRentMonthly) >= 0.5;
+    earns.push(worked(k.units.label === 'home' ? 'Monthly rent' : 'Average rent per unit', `${cur(k.avgRentMonthly)}/mo`, grew ? `You entered ${cur(k.enteredRentMonthly!)}; ${k.basisYear} is after rent growth` : `${k.basisYear}, the first full year`));
+  }
+  earns.push(...input('Gross rent'));
+  earns.push(...input('Rent growth'));
+  earns.push(worked('Rent for the year', cur(k.grossRentAnnual), rentUsed?.reason ?? (k.units ? `${k.basisYear}, the first full year` : `${cur(k.grossRentMonthly)}/mo on average, ${k.basisYear}, the first full year`)));
+  earns.push(from('Vacancy and credit loss', { label: 'Less vacancy', value: cur(k.vacancyLoss), how: `${pctShort(m.vacancyPct)}% of rent`, color: '#e11d48' }));
+  const allIn = left.get('All-in operating expenses');
+  left.delete('All-in operating expenses');
+  earns.push(from('Operating expense ratio', { label: 'Less operating expenses', value: cur(k.operatingExpenses), how: `${pctShort(m.expenseRatioPct)}% of rent${allIn?.reason ? `: ${allIn.reason}` : ''}`, source: 'The pro forma' }));
+  earns.push(worked('Net operating income', cur(k.noi), 'Rent less vacancy and operating expenses', { strong: true }));
+
+  const cost: Line[] = [from('Purchase price', { label: 'Purchase price', value: cur(k.purchasePrice), source: 'The deal' })];
+  cost.push(...input('Buyer closing costs'));
+  if (k.rehabCosts + k.closingCosts > 0) cost.push(worked('Rehab and closing', cur(k.rehabCosts + k.closingCosts), `${cur(k.rehabCosts)} rehab plus ${cur(k.closingCosts)} closing`));
+  cost.push(worked('Total cost to buy', cur(k.totalCost), 'Price plus rehab and closing', { strong: true }));
+  cost.push(worked('Yield on cost', k.yieldOnCostPct !== null ? pct(k.yieldOnCostPct) : 'N/A', 'Net operating income over total cost', { strong: true, color: LIGHT_STYLE[v.light].fg }));
+  cost.push(from('Target rate', { label: 'Your target rate', value: `${v.targetRate.toFixed(1)}%`, source: 'Your profile' }));
+  cost.push(...input('Down payment'), ...input('Interest rate'), ...input('Loan term'));
+  if (k.loanConstantPct !== null) cost.push(worked('What the loan costs', pct(k.loanConstantPct), `A year of payments over the ${cur(k.loanAmount)} borrowed${k.leverage === 'negative' ? '. It is more than the property yields, so borrowing lowers the return' : k.leverage === 'positive' ? '. The property yields more, so borrowing raises the return' : ''}`, { color: k.leverage === 'negative' ? '#e11d48' : undefined }));
+
+  const pays: Line[] = [];
+  if (k.debtService > 0) pays.push(worked('Less loan payments', cur(k.debtService), `${cur(k.debtService / 12)}/mo`));
+  if (k.replacementReserve > 0) pays.push(from('Replacement reserve', worked('Less reserves', cur(k.replacementReserve), 'Set aside for repairs')));
+  if (k.otherCash !== 0) pays.push(worked('Less renovation paid in cash', cur(k.otherCash), 'From the pro forma'));
+  pays.push(worked('Cash flow a year', cur(k.cashFlow), `${cur(k.cashFlow / 12)}/mo`, { strong: true, color: k.cashFlow >= 0 ? '#059669' : '#e11d48' }));
+  if (k.dscr !== null) pays.push(worked('Loan coverage', `${k.dscr.toFixed(2)}x`, 'Net operating income over loan payments', { color: dscrColor(k.dscr) }));
+
+  const rest: Line[] = [...left.values()].map((r) => ({ label: r.label, value: r.value, source: r.source, reason: r.reason }));
+  const groups = [
+    { title: '1. What it earns', lines: earns },
+    { title: '2. What it cost, and the yield', lines: cost },
+    { title: '3. Whether it pays for itself', lines: pays },
+    { title: 'Other figures the forecast uses', lines: rest },
+  ].filter((g) => g.lines.length > 0);
+
+  const words = groups.flatMap((g) => g.lines).reduce((n, r) => n + (r.how?.length ?? 0) + (r.source?.length ?? 0) + (r.reason?.length ?? 0), 0);
+
   return (
-    <div className="box">
-      <div className="bh"><span>Where the numbers come from</span><span className="sub">Each figure above, and whether it is a document, your entry, your profile or the county record</span></div>
-      <div className="src">
-        {cols.map((rows, ci) => (
+    <div className={`box split math${words > 1500 ? ' tight' : ''}`}>
+      <div className="bh"><span>The back-of-the-napkin math, and where the numbers come from</span><span className="sub">First full year{k.basisYear ? `, ${k.basisYear}` : ''}: the same figures as the pro forma</span></div>
+      <div className="mcols">
+        {[groups.slice(0, 2), groups.slice(2)].map((col, ci) => (
           <table key={ci}>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.label}>
-                  <td style={{ fontWeight: 700, width: '30%' }}>{r.label}</td>
-                  <td style={{ width: '26%' }}>{r.value}</td>
-                  <td style={{ color: '#475569' }}>{r.source}{r.reason ? <span style={{ color: '#64748b', fontStyle: 'italic' }}> {'—'} {r.reason}</span> : null}</td>
-                </tr>
-              ))}
-            </tbody>
+            <thead><tr><th style={{ width: '27%' }}>Line</th><th className="num" style={{ width: '19%' }}>Figure</th><th>How it is worked out, or where it comes from</th></tr></thead>
+            {col.map((g) => (
+              <tbody key={g.title}>
+                <tr className="grp"><td colSpan={3}>{g.title}</td></tr>
+                {g.lines.map((r) => (
+                  <tr key={r.label} className={r.strong ? 'sum' : ''}>
+                    <td>{r.label}</td>
+                    <td className="num" style={{ fontWeight: 800, color: r.color }}>{r.value.length > 22 ? '' : r.value}</td>
+                    <td className="how">
+                      {/* a long value (an address, a rent built from units) reads better across the wide column */}
+                      {r.value.length > 22 && <strong style={{ color: '#0f172a' }}>{r.value} · </strong>}
+                      {r.how}{r.how && r.source && r.source !== 'Calculated' ? ' · ' : ''}
+                      {r.source === 'Calculated' && r.how ? null : <strong>{r.source}</strong>}{r.reason ? <em> {'—'} {r.reason}</em> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
           </table>
         ))}
       </div>
@@ -1099,8 +1181,7 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
 
       {/* PAGE 2 onward justifies page 1: the arithmetic of the first full year, then where every figure came from */}
       <div className="pg p2">
-        <NapkinMath m={m} />
-        <SourcesTable m={m} />
+        <MathAndSources m={m} />
         <NotesBox m={m} />
       </div>
 
@@ -1220,17 +1301,19 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
             <ul className="cols">{rentBuild.map((p: any, i: number) => <li key={i}><strong>Yr {p.year} ({p.calendarYear || m.startYear + p.year - 1}):</strong> {p.methodologyFootnote}</li>)}</ul>
           </>
         )}
+        <div className="tail">
         <h3>How the assumptions work</h3>
         <ul>
           {HOW_ASSUMPTIONS_WORK.map((s) => <li key={s.title}><strong>{s.title}.</strong> {s.points.join(' ')}</li>)}
         </ul>
         <p>Figures in this brief are computed from the deal's recorded inputs, its in-place rent roll and linked county parcels. Provenance statements describe how each figure was derived and are not independently verified.</p>
+        <div className="foot">
+          <span>MathTree Real Estate Underwriting Platform • Computed from live deal data</span>
+          <span>Confidential Investment Memo • {dscrLabel}: {m.dscrFormatted} • Generated {m.dateStr}</span>
+        </div>
+        </div>
       </div>
 
-      <div className="foot">
-        <span>MathTree Real Estate Underwriting Platform • Computed from live deal data</span>
-        <span>Confidential Investment Memo • {dscrLabel}: {m.dscrFormatted} • Generated {m.dateStr}</span>
-      </div>
     </div>
   );
 };

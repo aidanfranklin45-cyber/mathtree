@@ -136,7 +136,7 @@ describe('a long pipeline deal (15-year hold, partial first year, two parcels)',
   it('keeps the overview on page one, the chart titles with their charts, and the parcels behind the pro forma', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
-    const { DealBrief } = await import('../../src/components/brief/DealBrief');
+    const { DealBrief, BRIEF_CSS } = await import('../../src/components/brief/DealBrief');
     const deal: any = {
       id: 'long', title: 'Burger Pad', asset_class: 'commercial', status: 'prospect', purchase_price: 300_000,
       inputs: withLegacyDefaults('commercial', {
@@ -156,13 +156,14 @@ describe('a long pipeline deal (15-year hold, partial first year, two parcels)',
     const html = renderToStaticMarkup(React.createElement(DealBrief, { model: m, monteCarlo: mc }));
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
     try {
-      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html}</body></html>`);
+      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html.replace(/<style>[\s\S]*?<\/style>/, () => `<style>${BRIEF_CSS}</style>`)}</body></html>`);
       await page.emulateMedia({ media: 'print' });
       const pdf = await page.pdf({ format: 'Letter', landscape: true, printBackground: true, preferCSSPageSize: true });
       writeFileSync(join(outDir, 'long-pipeline.pdf'), pdf);
       console.log(`long pipeline PDF: ${join(outDir, 'long-pipeline.pdf')}`);
       (await measureGroups(page)).forEach((h, i) => expect(h, `page ${i + 1} is ${Math.round(h)}px tall`).toBeLessThanOrEqual(PRINTABLE_HEIGHT));
       expectNoOrphanSheets(await pageTexts(pdf));
+      expect((await pageTexts(pdf)).at(-1)!.length, 'the last sheet holds little more than the footer').toBeGreaterThan(500);
       const pages = (await pageTexts(pdf)).map((t) => t.toLowerCase());
       const where = (needle: string) => pages.findIndex((t) => t.includes(needle));
       // The three chart titles and the first chart's takeaway share one page with the verdict
@@ -227,13 +228,13 @@ describe('page 1 tells the napkin story for each kind of deal', () => {
   it.each(cases)('$name', async ({ name, asset, inputs, verdict, mustHave, mustNot }) => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
-    const { DealBrief } = await import('../../src/components/brief/DealBrief');
+    const { DealBrief, BRIEF_CSS } = await import('../../src/components/brief/DealBrief');
     const deal: any = { id: 'f', title: 'fixture deal', asset_class: asset, status: 'prospect', inputs: withLegacyDefaults(asset as any, inputs) };
     const m = buildBriefModel(deal, [], []);
     const html = renderToStaticMarkup(React.createElement(DealBrief, { model: m, monteCarlo: null }));
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
     try {
-      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html}</body></html>`);
+      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html.replace(/<style>[\s\S]*?<\/style>/, () => `<style>${BRIEF_CSS}</style>`)}</body></html>`);
       await page.emulateMedia({ media: 'print' });
       const pdf = await page.pdf({ format: 'Letter', landscape: true, printBackground: true, preferCSSPageSize: true });
       writeFileSync(join(outDir, `napkin-${asset}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.pdf`), pdf);
