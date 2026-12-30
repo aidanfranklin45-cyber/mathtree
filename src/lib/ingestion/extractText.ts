@@ -5,8 +5,8 @@
  *
  * A page with no text layer that looks like a document (a table pasted in as a picture) is read by OCR in the browser, so it becomes text
  * like any other and goes through the same redaction. The picture itself is never sent anywhere. A photograph is skipped, and a page whose
- * font came out as symbols is left as it is: reading it again costs seconds and its numbers come through. A PDF with no text at all is still
- * refused: it is a scan, and the owner is told so.
+ * font came out as symbols is left as it is: reading it again costs seconds and its numbers come through. Neither happens silently: the page
+ * is named in the notes. A PDF with no text at all is still refused: it is a scan, and the owner is told so.
  */
 
 export interface TextPiece {
@@ -73,8 +73,11 @@ const OCR_MIN_CONFIDENCE = 60;
 const GARBLED_SHARE = 0.015;
 /** Characters real prose uses beyond ASCII (curly quotes, dashes, bullets, registered and degree signs, ellipsis). */
 const ORDINARY_SYMBOLS = /[‘’“”–—•®©°§ …]/g;
-/** A picture of a table or a sheet is mostly white paper; a photograph is not. Read from a small rendering of the page. */
-const DOCUMENT_WHITE = 0.7;
+/**
+ * A picture of a table or a sheet is mostly flat colour (paper, a tinted panel, row stripes); a photograph is not. This is the share of a
+ * small rendering of the page that its two commonest colours have to cover.
+ */
+const DOCUMENT_FLAT = 0.6;
 /** Pages read at the same time: each worker is a copy of the OCR engine, so a few is the useful number. */
 const OCR_WORKERS = 3;
 
@@ -101,11 +104,15 @@ export function piecesFromWords(words: OcrWord[], scale = OCR_SCALE): TextPiece[
     .map((w) => ({ str: w.text, x: w.bbox.x0 / scale, y: -((w.bbox.y0 + w.bbox.y1) / 2) / scale, width: (w.bbox.x1 - w.bbox.x0) / scale }));
 }
 
-/** The share of a rendering's pixels that are white paper. */
-export function whiteShare(rgba: Uint8ClampedArray): number {
-  let white = 0;
-  for (let i = 0; i < rgba.length; i += 4) if (rgba[i] > 235 && rgba[i + 1] > 235 && rgba[i + 2] > 235) white++;
-  return rgba.length ? white / (rgba.length / 4) : 0;
+/** The share of a rendering's pixels that are one of its two commonest colours (near shades counted together), whatever those colours are. */
+export function flatShare(rgba: Uint8ClampedArray): number {
+  const counts = new Map<number, number>();
+  for (let i = 0; i < rgba.length; i += 4) {
+    const shade = ((rgba[i] >> 4) << 8) | ((rgba[i + 1] >> 4) << 4) | (rgba[i + 2] >> 4);
+    counts.set(shade, (counts.get(shade) ?? 0) + 1);
+  }
+  const [first = 0, second = 0] = [...counts.values()].sort((a, b) => b - a);
+  return rgba.length ? (first + second) / (rgba.length / 4) : 0;
 }
 
 /** A PDF's text, and what the owner should know about how it was read. */
@@ -131,7 +138,7 @@ async function renderPage(page: PdfPage, scale: number): Promise<HTMLCanvasEleme
 async function looksLikeDocument(page: PdfPage): Promise<boolean> {
   const canvas = await renderPage(page, 0.25);
   const ctx = canvas.getContext('2d');
-  return !!ctx && whiteShare(ctx.getImageData(0, 0, canvas.width, canvas.height).data) >= DOCUMENT_WHITE;
+  return !!ctx && flatShare(ctx.getImageData(0, 0, canvas.width, canvas.height).data) >= DOCUMENT_FLAT;
 }
 
 async function newOcrWorker(): Promise<OcrWorker> {
@@ -159,10 +166,14 @@ async function readPagesByOcr(pages: PdfPage[]): Promise<Array<string | null>> {
   try {
     await Promise.all(workers.map(async (worker) => {
       for (let i = next++; i < pages.length; i = next++) {
-        const { data } = await worker.recognize(await renderPage(pages[i], OCR_SCALE), {}, { blocks: true });
-        const words = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
-        const text = linesFromPieces(piecesFromWords(words));
-        results[i] = lettersAndDigits(text) >= MIN_PAGE_CHARS ? text : null;
+        try {
+          const { data } = await worker.recognize(await renderPage(pages[i], OCR_SCALE), {}, { blocks: true });
+          const words = (data.blocks ?? []).flatMap((b) => b.paragraphs.flatMap((p) => p.lines.flatMap((l) => l.words)));
+          const text = linesFromPieces(piecesFromWords(words));
+          results[i] = lettersAndDigits(text) >= MIN_PAGE_CHARS ? text : null;
+        } catch {
+          // This page could not be read and is reported as such; the pages already read are kept
+        }
       }
     }));
   } finally {
@@ -172,6 +183,14 @@ async function readPagesByOcr(pages: PdfPage[]): Promise<Array<string | null>> {
 }
 
 const pageList = (pages: number[]) => (pages.length === 1 ? `Page ${pages[0]}` : `Pages ${pages.join(', ')}`);
+
+/** What the owner is told about pages that were deliberately not read again, so no page is passed over without a word. */
+export function unreadNotes(photos: number[], garbled: number[]): string[] {
+  const notes: string[] = [];
+  if (photos.length) notes.push(`${pageList(photos)} ${photos.length === 1 ? 'has little or no text and looks like a photograph, so it was' : 'have little or no text and look like photographs, so they were'} not read. If ${photos.length === 1 ? 'it holds' : 'they hold'} figures, type them in.`);
+  if (garbled.length) notes.push(`${pageList(garbled)} ${garbled.length === 1 ? 'has' : 'have'} text that came out partly garbled. Check ${garbled.length === 1 ? 'its' : 'their'} figures against the document.`);
+  return notes;
+}
 
 export class ScannedPdfError extends Error {
   constructor() {
@@ -190,6 +209,8 @@ export async function extractPdfRead(file: File, onStatus?: (message: string) =>
     const pages = Math.min(pdf.numPages, MAX_PDF_PAGES);
     const out: string[] = [];
     const pictures: Array<{ n: number; page: PdfPage }> = [];
+    const photos: number[] = [];
+    const garbled: number[] = [];
     for (let n = 1; n <= pages; n++) {
       const page = await pdf.getPage(n);
       const content = await page.getTextContent();
@@ -199,7 +220,12 @@ export async function extractPdfRead(file: File, onStatus?: (message: string) =>
       }
       const text = linesFromPieces(pieces);
       out.push(text);
-      if (needsReading(text) === 'empty' && (await looksLikeDocument(page))) pictures.push({ n, page });
+      const problem = needsReading(text);
+      if (problem === 'garbled') garbled.push(n);
+      else if (problem === 'empty') {
+        if (await looksLikeDocument(page)) pictures.push({ n, page });
+        else photos.push(n);
+      }
     }
 
     const notes: string[] = [];
@@ -220,6 +246,8 @@ export async function extractPdfRead(file: File, onStatus?: (message: string) =>
       if (read.length) notes.push(`${pageList(read)} ${read.length === 1 ? 'was a picture' : 'were pictures'}, read with text recognition. Check those figures against the document.`);
       if (failed.length) notes.push(`${pageList(failed)} ${failed.length === 1 ? 'is a picture' : 'are pictures'} that could not be read. If ${failed.length === 1 ? 'it holds' : 'they hold'} figures, type them in.`);
     }
+
+    notes.push(...unreadNotes(photos, garbled));
 
     const text = joinPages(out);
     if (text.replace(/\s/g, '').length < 20 * pages) throw new ScannedPdfError();

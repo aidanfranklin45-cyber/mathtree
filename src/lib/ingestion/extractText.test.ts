@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { joinPages, linesFromPieces, needsReading, piecesFromWords, whiteShare } from './extractText';
+import { joinPages, linesFromPieces, needsReading, piecesFromWords, flatShare, unreadNotes } from './extractText';
 import { redactForModel } from '@engine/redact';
 
 const p = (str: string, x: number, y: number) => ({ str, x, y, width: str.length * 5 });
@@ -70,15 +70,33 @@ describe('piecesFromWords', () => {
   });
 });
 
-describe('whiteShare', () => {
+describe('flatShare', () => {
   const px = (r: number, g: number, b: number, n: number) => Array.from({ length: n }, () => [r, g, b, 255]).flat();
+  const share = (...parts: number[][]) => flatShare(new Uint8ClampedArray(parts.flat()));
 
-  it('is high for a page of paper and ink (a picture of a table) and low for a photograph', () => {
-    expect(whiteShare(new Uint8ClampedArray([...px(255, 255, 255, 80), ...px(10, 20, 90, 20)]))).toBe(0.8);
-    expect(whiteShare(new Uint8ClampedArray([...px(255, 255, 255, 30), ...px(90, 120, 60, 70)]))).toBe(0.3);
+  it('is high for a table on white, tinted or dark paper', () => {
+    expect(share(px(255, 255, 255, 80), px(10, 20, 90, 20))).toBe(1);
+    expect(share(px(214, 232, 248, 85), px(20, 20, 20, 10), px(120, 130, 140, 5))).toBeCloseTo(0.95);
+    expect(share(px(15, 30, 70, 85), px(255, 255, 255, 10), px(130, 140, 160, 5))).toBeCloseTo(0.95);
+  });
+
+  it('is low for a photograph, which spreads over many colours', () => {
+    const photo = Array.from({ length: 100 }, (_, i) => px((i * 37) % 256, (i * 91) % 256, (i * 53) % 256, 1));
+    expect(share(...photo)).toBeLessThan(0.1);
   });
 
   it('is zero for nothing', () => {
-    expect(whiteShare(new Uint8ClampedArray([]))).toBe(0);
+    expect(share()).toBe(0);
+  });
+});
+
+describe('unreadNotes', () => {
+  it('names every page that was not read again', () => {
+    const notes = unreadNotes([2, 4], [5]);
+    expect(notes[0]).toContain('Pages 2, 4');
+    expect(notes[0]).toContain('not read');
+    expect(notes[1]).toContain('Page 5');
+    expect(notes[1]).toContain('garbled');
+    expect(unreadNotes([], [])).toEqual([]);
   });
 });

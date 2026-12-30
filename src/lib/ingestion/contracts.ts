@@ -75,7 +75,9 @@ const OCCUPANCY_TOLERANCE_POINTS = 3;
 const MANAGEMENT_LABEL = /manage|mgmt|mgt/i;
 /** A vacancy line the seller labels as an assumption ("5% Vacancy Factor", "Vacancy allowance", "Vacancy (5%)"), not a measured loss. */
 const STATED_ALLOWANCE = /factor|allowance|assum|underwrit|\d\s*%/i;
-const RESERVE_LABEL = /reserve/i;
+/** Words that make a vacancy line a measurement even when it carries a percentage ("Actual vacancy 12%"). */
+const MEASURED_VACANCY = /actual|current|physical|in[- ]?place/i;
+export const RESERVE_LABEL = /reserve/i;
 const REIMBURSEMENT_LABEL = /rubs|reimburs|utility billing|recover/i;
 
 export const LINE_CONTRACTS: LineContract[] = [
@@ -163,7 +165,7 @@ export const LINE_CONTRACTS: LineContract[] = [
         const lineShare = (loss / rent) * 100;
         // "5% Vacancy Factor" is an allowance the seller underwrites, not a count of empty space: a fully leased property is not at odds with it.
         // It only disagrees with the occupancy when the space actually empty is more than the allowance covers.
-        const allowance = lossLines.every((l) => STATED_ALLOWANCE.test(l.label));
+        const allowance = lossLines.every((l) => STATED_ALLOWANCE.test(l.label) && !MEASURED_VACANCY.test(l.label));
         const gap = 100 - occupancy - lineShare;
         if (allowance ? gap > OCCUPANCY_TOLERANCE_POINTS : Math.abs(gap) > OCCUPANCY_TOLERANCE_POINTS) return `The document states ${occupancy}% occupancy, but its vacancy line is ${lineShare.toFixed(1)}% of rent.`;
       }

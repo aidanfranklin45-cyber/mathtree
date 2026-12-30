@@ -1,3 +1,4 @@
+import { incomeFeeds } from './lineage';
 import { describe, it, expect } from 'vitest';
 import { coerceIntake } from '@engine/intakeParse';
 import { evaluateContracts } from './contracts';
@@ -554,6 +555,10 @@ describe('a stated vacancy allowance is not at odds with full occupancy', () => 
   it('still asks when a measured vacancy line and the occupancy disagree either way', () => {
     expect(asks(100, 'Vacancy and credit loss')).toContain('vacancyAgreesWithOccupancy');
   });
+
+  it('treats a measured vacancy as measured even when the label carries a percentage', () => {
+    expect(asks(100, 'Actual vacancy 6.5%')).toContain('vacancyAgreesWithOccupancy');
+  });
 });
 
 describe('a reserve taken off inside the income table is not unclassified income', () => {
@@ -570,6 +575,11 @@ describe('a reserve taken off inside the income table is not unclassified income
 
   it('does not ask about a negative reserve line', () => {
     expect(asks(line('1% Capital Replacement Reserve', 'other', -817))).not.toContain('unclassifiedIncome');
+  });
+
+  it('still lists it in the trace, saying why it was not used', () => {
+    expect(incomeFeeds('other', '1% Capital Replacement Reserve', -817)).toContain('a reserve deduction');
+    expect(incomeFeeds('other', 'Parking and antenna', 2400)).toBe('Not used');
   });
 
   it('still asks about an income line it cannot classify', () => {
