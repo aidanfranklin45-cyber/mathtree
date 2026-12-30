@@ -18,14 +18,14 @@ import {
   remodelStartsInYear,
   remodelLoanYear,
 } from './remodel.ts';
-import { KEYS, checkEngineInputs, checkTaxInputs, IncompleteInputsError, parseClosingDate, stated } from './inputRequirements.ts';
+import { KEYS, checkEngineInputs, checkTaxInputs, hasRentSource, IncompleteInputsError, parseClosingDate, stated, type MissingInput } from './inputRequirements.ts';
 
 export { IncompleteInputsError, checkEngineInputs, checkTaxInputs } from './inputRequirements.ts';
 export type { MissingInput } from './inputRequirements.ts';
 
 /**
  * Utilities carried for a year while a property or space has no tenant: the stated amount, or none when the owner's election (on the
- * deal, else their profile) is that utilities are shut off while vacant. checkEngineInputs has already asked for the election wherever
+ * deal, else their profile) is that utilities are shut off while vacant. checkRunInputs has already asked for the election wherever
  * a stated amount would be carried, so an unanswered election never reaches here with an amount to carry.
  */
 function vacantUtilities(inputs: Record<string, any>): number {
@@ -701,6 +701,49 @@ export function firstFullYear<T extends { operatingMonths?: number }>(projection
  * `opts.lean` returns the same numbers without the explanatory text (per-month receipts, methodology footnotes). Use it when
  * evaluating many scenarios (Monte Carlo); the figures are identical to a full run.
  */
+/**
+ * Whether some month of the hold would carry the stated utilities: a commercial property's year with no rent, or a leased space awaiting a
+ * replacement tenant, in both cases only where the stated taxes, insurance and upkeep are what is charged (otherwise the expense ratio is).
+ * Lease months are read with the same resolver the projections use. Simulated tenant departures (Monte Carlo) are not part of the deal.
+ */
+function utilitiesWouldBeCarried(asset: string, inputs: Record<string, any>, missing: MissingInput[]): boolean {
+  if (!((stated(inputs, ...KEYS.utilities) ?? 0) > 0)) return false;
+  // A cost the deal is being asked for anyway will be stated by the time the engine runs
+  const willBeStated = (keys: readonly string[]) => stated(inputs, ...keys) !== undefined || missing.some((m) => m.key === keys[0]);
+  if (![KEYS.taxes, KEYS.insurance, KEYS.maintenance].every(willBeStated)) return false;
+  const leases: any[] = Array.isArray(inputs.leases) ? inputs.leases : [];
+  if (leases.length === 0) return asset === 'commercial' && !hasRentSource(inputs);
+  const closing = parseClosingDate(inputs.closingDate);
+  const hold = stated(inputs, ...KEYS.hold);
+  if (!closing || hold === undefined) return false; // asked for first: without them there are no months to look at
+  for (let year = 1; year <= Math.max(1, Math.min(30, Math.floor(hold))); year++) {
+    let paid = false;
+    let awaiting = false;
+    for (let month = year === 1 ? closing.month : 1; month <= 12; month++) {
+      for (const lease of leases) {
+        const res = resolveLeaseMonthlyRent(lease, closing.year + year - 1, month, { lean: true });
+        if (res.status === 'vacant_relet') awaiting = true;
+        if (res.isActive && res.monthlyRent > 0) paid = true;
+      }
+    }
+    if (asset === 'commercial' && !paid) return true;
+    if (awaiting) return true;
+  }
+  return false;
+}
+
+/**
+ * Everything a run needs that the deal does not state: `checkEngineInputs`, plus the utilities-while-vacant election, which can only be
+ * judged month by month. Screens and the engine ask through this one check.
+ */
+export function checkRunInputs(rawAssetType: string, inputs: Record<string, any> = {}): MissingInput[] {
+  const missing = checkEngineInputs(rawAssetType, inputs);
+  if (typeof inputs.carryUtilitiesWhenVacant !== 'boolean' && utilitiesWouldBeCarried(normalizeAssetClass(rawAssetType), inputs, missing)) {
+    missing.push({ key: 'carryUtilitiesWhenVacant', label: 'Utilities while vacant: kept on or shut off?', kind: 'assumption', why: 'Do you keep the utilities on while it is vacant? Answer once in your profile, or for this property alone.' });
+  }
+  return missing;
+}
+
 export function calculateProjections(
   rawAssetType: string,
   inputs: Record<string, any> = {},
@@ -710,7 +753,7 @@ export function calculateProjections(
   // The engine never invents an input: a deal that does not state everything it needs is refused with the list of what is missing.
   // (`allowMaturityBeforeHold` is for the monthly view, which stretches the horizon only to have enough months to show.)
   {
-    const missing = checkEngineInputs(rawAssetType, inputs);
+    const missing = checkRunInputs(rawAssetType, inputs);
     const blocking = opts?.allowMaturityBeforeHold ? missing.filter((m) => m.key !== 'loanMaturityYears' || !/comes due in year/.test(m.label)) : missing;
     if (blocking.length > 0) throw new IncompleteInputsError(blocking);
   }

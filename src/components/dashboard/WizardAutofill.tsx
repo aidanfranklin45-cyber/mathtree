@@ -90,6 +90,18 @@ type Question = { change: ProposedChange; kind: 'variance' | 'replaces' | 'unsur
  * The wizard's one action: read the documents, bring in the owner's assumptions, fill the form. What is left is only what needs the owner:
  * figures where the sources disagree, and the facts nobody has supplied. Everything else is already in the form.
  */
+/** A yes or no the engine needs, answered on the card that asks: a new project has no Edit Inputs to go to yet. */
+export const UtilitiesWhileVacantCard: React.FC<{ why: string; onAnswer: (value: 'true' | 'false', said: string) => void }> = ({ why, onAnswer }) => (
+  <div data-note="carryUtilitiesWhenVacant" className="p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+    <span className="text-xs font-bold text-slate-100 block">Utilities while vacant: kept on or shut off?</span>
+    {why && <span className="text-[11px] text-slate-400 block">{why}</span>}
+    <span className="flex gap-2 mt-1.5">
+      <button type="button" onClick={() => onAnswer('true', 'Kept on')} className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 hover:border-emerald-500/60 text-slate-100 text-[11px] font-bold">Kept on</button>
+      <button type="button" onClick={() => onAnswer('false', 'Shut off')} className="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 hover:border-emerald-500/60 text-slate-100 text-[11px] font-bold">Shut off</button>
+    </span>
+  </div>
+);
+
 export const WizardAutofill: React.FC<Props> = ({ deal, onAutofill, onSet, onAnswered, onAccept, onFiles, onWorksheet, onReason, profileFigures, intake, closing, children, reveal }) => {
   const [sources, setSources] = useState<Source[]>(() => loadDraftDocuments().map((d) => ({ id: d.id, name: d.name, text: d.text, type: d.type as Source['type'] })));
   useEffect(() => { saveDraftDocuments(sources.map((s) => ({ id: s.id, name: s.name, text: s.text, type: s.type }))); }, [sources]);
@@ -421,12 +433,16 @@ export const WizardAutofill: React.FC<Props> = ({ deal, onAutofill, onSet, onAns
   const missingCard = (m: { key: string; label: string; why: string }) => {
               const settable = Boolean(FORM_FIELD_FOR_KEY[m.key]);
               const done = provided[m.key];
+              if (m.key === 'carryUtilitiesWhenVacant' && !(done && !done.editing)) {
+                const answer = (value: string, said: string) => { onSet(m.key, value); setProvided((pr) => ({ ...pr, [m.key]: { label: 'Utilities while vacant', value: said, editing: false } })); };
+                return <UtilitiesWhileVacantCard key={m.key} why={m.why} onAnswer={answer} />;
+              }
               if (done && !done.editing) {
                 return (
                   <div key={m.key} className="flex flex-wrap items-center gap-2 px-2.5 py-1.5 rounded-xl bg-slate-950/50 border border-slate-800 text-[11px]">
                     <span className="text-emerald-400">✓</span>
                     <span className="font-bold text-slate-200">{m.label}:</span>
-                    <span className="text-slate-300">{done.value} (your own number)</span>
+                    <span className="text-slate-300">{done.value} ({m.key === 'carryUtilitiesWhenVacant' ? 'your answer' : 'your own number'})</span>
                     <button type="button" onClick={() => { setAsked((a) => ({ ...a, [m.key]: done.value })); setProvided((pr) => ({ ...pr, [m.key]: { ...done, editing: true } })); }} className="text-slate-500 hover:text-white underline">Change</button>
                   </div>
                 );

@@ -1,8 +1,9 @@
 import { describe, it, expect, afterEach } from 'vitest';
-import { calculateProjections, IncompleteInputsError } from './index';
+import { calculateProjections, checkRunInputs, IncompleteInputsError } from './index';
 import { computeDealMetrics } from './compute';
 import { getAssumptionDefaults, setAssumptionDefaults } from './assumptionDefaults';
-import { checkEngineInputs } from '../../../supabase/functions/_shared/inputRequirements';
+import { buildBaselineDraft } from '../baselines/core';
+import { formAsInputs } from '../ingestion/wizardMap';
 import { sanitizeAssumptions } from '../../../supabase/functions/_shared/underwritingAssumptions';
 import { buildAssumptionLedger } from '../assumptions/ledger';
 
@@ -45,17 +46,35 @@ describe('utilities while vacant: the engine', () => {
   });
 
   it('does not ask when no utilities amount is stated', () => {
-    expect(checkEngineInputs('commercial', { ...vacantFirstYear, annualUtilities: undefined }).map((m) => m.key)).not.toContain('carryUtilitiesWhenVacant');
+    expect(checkRunInputs('commercial', { ...vacantFirstYear, annualUtilities: undefined }).map((m) => m.key)).not.toContain('carryUtilitiesWhenVacant');
   });
 
   it('does not ask when the amount could never be carried (rent with no leases)', () => {
     const rented = { ...vacantFirstYear, leases: [], grossRentAnnual: 96_000, rentGrowth: 3 };
-    expect(checkEngineInputs('multi-unit', rented).map((m) => m.key)).not.toContain('carryUtilitiesWhenVacant');
-    expect(checkEngineInputs('commercial', rented).map((m) => m.key)).not.toContain('carryUtilitiesWhenVacant');
+    expect(checkRunInputs('multi-unit', rented).map((m) => m.key)).not.toContain('carryUtilitiesWhenVacant');
+    expect(checkRunInputs('commercial', rented).map((m) => m.key)).not.toContain('carryUtilitiesWhenVacant');
+  });
+
+  const fullyLeased = { ...vacantFirstYear, leases: [{ ...vacantFirstYear.leases[0], leaseStartDate: '2025-01-01' }] };
+
+  it('does not ask a fully leased deal: either answer gives the same figures', () => {
+    for (const asset of ['commercial', 'multi-unit']) {
+      expect(checkRunInputs(asset, fullyLeased).map((m) => m.key)).not.toContain('carryUtilitiesWhenVacant');
+      const on = calculateProjections(asset, { ...fullyLeased, carryUtilitiesWhenVacant: true }).projections;
+      const off = calculateProjections(asset, { ...fullyLeased, carryUtilitiesWhenVacant: false }).projections;
+      expect(on.map((p: any) => p.operatingExpenses)).toEqual(off.map((p: any) => p.operatingExpenses));
+    }
+  });
+
+  it('asks when a lease is re-let within the hold, and not when the downtime falls after it', () => {
+    const lease = { ...fullyLeased.leases[0], expiryAssumption: 'relet', reletVacancyMonths: 6 };
+    const keys = (leaseEndDate: string) => checkRunInputs('multi-unit', { ...fullyLeased, leases: [{ ...lease, leaseEndDate }] }).map((m) => m.key);
+    expect(keys('2028-06-30')).toContain('carryUtilitiesWhenVacant');
+    expect(keys('2035-06-30')).not.toContain('carryUtilitiesWhenVacant');
   });
 
   it('only a yes or no is an answer', () => {
-    expect(checkEngineInputs('commercial', { ...vacantFirstYear, carryUtilitiesWhenVacant: 'no' }).map((m) => m.key)).toContain('carryUtilitiesWhenVacant');
+    expect(checkRunInputs('commercial', { ...vacantFirstYear, carryUtilitiesWhenVacant: 'no' }).map((m) => m.key)).toContain('carryUtilitiesWhenVacant');
   });
 });
 
@@ -77,6 +96,12 @@ describe('utilities while vacant: profile election and per-deal override', () =>
     withProfile(false);
     const off = year1Opex(vacantFirstYear);
     expect(year1Opex({ ...vacantFirstYear, carryUtilitiesWhenVacant: true }) - off).toBeCloseTo(UTILITIES, 6);
+  });
+
+  it('a baseline records the answer it used, so a later profile change cannot move it', () => {
+    withProfile(false);
+    const draft = buildBaselineDraft({ id: 'd', asset_class: 'commercial', purchase_price: 1_000_000, inputs: vacantFirstYear } as any, 'u');
+    expect(draft.inputs_snapshot.carryUtilitiesWhenVacant).toBe(false);
   });
 
   it('the profile keeps only a yes or no, with its reason', () => {
@@ -101,5 +126,15 @@ describe('utilities while vacant: the ledger', () => {
     const stored = { ...base, carryUtilitiesWhenVacant: true };
     const row = ledger(stored, stored).find((r) => r.id === 'utilitiesVacant')!;
     expect(row).toMatchObject({ value: 'Carried, $9,000 a year', source: 'Your entry for this property', mode: 'entered' });
+  });
+});
+
+describe('utilities while vacant: the new-project form', () => {
+  const form = { price: '1000000', utilities: '9000' };
+
+  it('carries the answer given on the card, and leaves a blank one to the profile', () => {
+    expect(formAsInputs({ ...form, carryUtilities: 'false' } as any, 'commercial').carryUtilitiesWhenVacant).toBe(false);
+    expect(formAsInputs({ ...form, carryUtilities: 'true' } as any, 'commercial').carryUtilitiesWhenVacant).toBe(true);
+    expect('carryUtilitiesWhenVacant' in formAsInputs({ ...form, carryUtilities: '' } as any, 'commercial')).toBe(false);
   });
 });

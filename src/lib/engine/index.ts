@@ -33,6 +33,7 @@ export {
   resolveDownPaymentPercent,
   IncompleteInputsError,
   checkEngineInputs,
+  checkRunInputs,
   checkTaxInputs,
 } from '@engine/math-engine.ts';
 export type {

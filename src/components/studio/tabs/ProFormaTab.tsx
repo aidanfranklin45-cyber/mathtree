@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { DealRecord, DealMetrics, DealInputs } from '../../../lib/math/types';
 import { supabase } from '../../../lib/supabase/client';
-import { calculateMonthlyProjections } from '../../../lib/engine';
+import { calculateMonthlyProjections, IncompleteInputsError } from '../../../lib/engine';
 import { prepareEngineInputs } from '../../../lib/engine/compute';
 import { formatCurrency } from '../../../lib/format';
 import { getProjectionStartYear } from '../../../lib/studio/projectionYear';
@@ -64,14 +64,18 @@ export const ProFormaTab: React.FC<ProFormaTabProps> = ({ deal, metrics, onUpdat
   };
 
   // ---- Monthly schedule (engine) ----
+  // The schedule can run past the hold, so it can need an answer the hold itself does not: it is said, not left as an empty table
+  const [monthlyNeeds, setMonthlyNeeds] = useState<string | null>(null);
   const monthly = useMemo(() => {
+    setMonthlyNeeds(null);
     if (view !== 'monthly') return null;
     try {
       const opts: Record<string, any> = { startDate: inputs.closingDate || '2026-10-01', totalMonths: months };
       if (endDate) opts.endDate = endDate;
       return calculateMonthlyProjections(String(deal.asset_class), prepareEngineInputs(deal), opts);
     } catch (e) {
-      console.warn('[ProForma] monthly projection failed', e);
+      if (e instanceof IncompleteInputsError) setMonthlyNeeds(e.missing.map((m) => `${m.label} ${m.why}`).join(' '));
+      else console.warn('[ProForma] monthly projection failed', e);
       return null;
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -269,6 +273,7 @@ export const ProFormaTab: React.FC<ProFormaTabProps> = ({ deal, metrics, onUpdat
                 </div>
               </div>
 
+              {monthlyNeeds && <p className="text-xs text-amber-300">This schedule needs an answer first. {monthlyNeeds}</p>}
               {monthly?.summary && (
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-2 pt-2 border-t border-slate-900 text-center">
                   {[

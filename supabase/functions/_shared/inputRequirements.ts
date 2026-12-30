@@ -89,7 +89,7 @@ export const KEYS = {
   utilities: ['annualUtilities', 'utilities'],
 } as const;
 
-const hasRentSource = (inputs: Record<string, any>): boolean =>
+export const hasRentSource = (inputs: Record<string, any>): boolean =>
   (Array.isArray(inputs.leases) && inputs.leases.length > 0) ||
   ['grossRentAnnual', 'grossRevenueAnnual', 'annualRent', 'grossAnnualRent', 'grossRentPerMonth', 'grossRentMonthly', 'monthlyGrossRent', 'monthlyRent', 'storageGrossRentMonthly', 'grossStorageRentMonthly']
     .some((k) => (stated(inputs, k) ?? 0) > 0) ||
@@ -205,18 +205,6 @@ export function checkEngineInputs(rawAssetType: string, inputs: Record<string, a
     if (stated(inputs, ...KEYS.taxes) === undefined) need('annualTaxes', 'Annual property taxes ($)', 'fact', 'A property with no income still pays tax.');
     if (stated(inputs, ...KEYS.insurance) === undefined) need('annualInsurance', 'Annual insurance ($)', 'fact', 'A property with no income still carries insurance.');
     if (stated(inputs, ...KEYS.maintenance) === undefined) need('annualMaintenance', 'Annual maintenance ($)', 'assumption', 'A property with no income still needs upkeep.');
-  }
-
-  // Utilities while vacant: whether they are kept on is the owner's election (profile, or this deal). It is asked only where a utilities
-  // amount would actually be carried: a commercial property with no income (or before its leases start), or a leased property whose
-  // taxes, insurance and upkeep are stated (a space awaiting a tenant is carried at those figures).
-  const utilities = stated(inputs, ...KEYS.utilities) ?? 0;
-  if (utilities > 0 && typeof inputs.carryUtilitiesWhenVacant !== 'boolean') {
-    const noIncomeYear = asset === 'commercial' && ((!hasLeases && !hasRentSource(inputs)) || leasesStartLater);
-    const carriedCostsStated = stated(inputs, ...KEYS.taxes) !== undefined && stated(inputs, ...KEYS.insurance) !== undefined && stated(inputs, ...KEYS.maintenance) !== undefined;
-    if (noIncomeYear || (hasLeases && carriedCostsStated)) {
-      need('carryUtilitiesWhenVacant', 'Utilities while vacant: kept on or shut off?', 'assumption', 'Do you keep the utilities on while it is vacant? Answer once in your profile, or for this property in Edit Inputs.');
-    }
   }
 
   // A remodel financed with a new loan is its own loan: its share borrowed, rate and term are stated, not assumed
