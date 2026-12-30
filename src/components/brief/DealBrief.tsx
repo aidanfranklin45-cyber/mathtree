@@ -17,13 +17,10 @@ const orNP = (v: string | null | undefined): string => (v && v.trim() ? v : NP);
 /**
  * Print sizes are tuned for readability: body 12px, tables 11.5px, headline figures 17-22px (roughly 9pt and up on paper).
  * Each major section starts a new landscape page (`.pg`); fine print (methodology and disclosures) closes the document.
- * The deal brief's first sheet (`.lead`) is 11 x 17 portrait: two letter-landscape pages stacked, the overview on top and the pro forma
- * in the middle, at the same width as every other page.
+ * The deal brief's page 1 (`.p1`) is the whole proposal on one letter sheet, set tighter than the pages that justify it.
  */
 export const BRIEF_CSS = `
 @page { size: letter landscape; margin: 8mm 10mm; }
-@page lead { size: 11in 17in; margin: 8mm 10mm; }
-.brief .lead { page: lead; }
 .brief { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", sans-serif; font-size: 12px; color: #0f172a; background: #ffffff; padding: 16px 22px; max-width: 1180px; margin: 0 auto; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .brief * { box-sizing: border-box; }
 .brief ::selection { background: #bae6fd; color: #0f172a; }
@@ -137,8 +134,31 @@ div.notes { padding-left: 10px; }
 .brief .fine ul.cols { columns: 2; column-gap: 24px; font-size: 9px; color: #475569; margin: 0 0 6px 0; padding-left: 16px; line-height: 1.4; }
 .brief .fine ul.cols li { break-inside: avoid; margin-bottom: 2px; }
 .brief .pf.dense th, .brief .pf.dense td { padding: 2px 5px; font-size: 9.5px; }
+.brief .p1 .hdr { padding-bottom: 4px; margin-bottom: 6px; }
+.brief .p1 h1 { font-size: 17px; margin-top: 1px; }
+.brief .p1 .logo { font-size: 18px; }
+.brief .p1 .hmeta { margin-top: 1px; font-size: 11px; }
+.brief .p1 .hside { font-size: 10.5px; line-height: 1.45; }
+.brief .p1 .stop { padding: 4px 12px; margin-bottom: 6px; }
+.brief .p1 .stop svg { height: 46px; width: auto; }
+.brief .p1 .stopv { font-size: 18px; }
+.brief .p1 .stopt { font-size: 12px; margin-top: 1px; }
+.brief .p1 .stopm { font-size: 9px; margin-top: 1px; }
+.brief .p1 .lrb { padding: 3px 10px; margin-bottom: 6px; font-size: 10.5px; }
+.brief .p1 .score { margin-bottom: 6px; gap: 6px; }
+.brief .p1 .tile { padding: 4px 8px; }
+.brief .p1 .keyt .tv { font-size: 15px; margin-top: 1px; }
+.brief .p1 .keyt .meta { font-size: 9px; margin-top: 0; line-height: 1.3; }
+.brief .p1 .warn { padding: 3px 10px; margin-bottom: 6px; }
+.brief .p1 .warn p, .brief .p1 .warn ul { font-size: 9px; line-height: 1.3; }
+.brief .p1 .box { margin-bottom: 0; }
+.brief .p1 .bh { padding: 3px 10px; font-size: 11px; }
+.brief .p1 .pf th, .brief .p1 .pf td { padding: 1px 5px; font-size: 9.5px; line-height: 1.3; }
+.brief .p1 .mcg { padding: 5px 6px 4px 6px !important; gap: 6px; }
+.brief .p1 .mcg .mct { padding: 3px 8px !important; }
+.brief .p2 .nkr { padding-top: 2px; padding-bottom: 2px; }
+.brief .p2 .src td { padding-top: 1px; padding-bottom: 1px; }
 @media print { .brief { padding: 0; max-width: none; } .brief .toolbar { display: none; } }
-@media print { .brief .lead { display: flex; flex-direction: column; min-height: calc(17in - 20mm); } .brief .lead > .pf { margin-top: auto; margin-bottom: auto; } }
 @media screen and (max-width: 900px) { .brief .score { grid-template-columns: repeat(3, 1fr); } .brief .cards { grid-template-columns: 1fr; } .brief .mcg { grid-template-columns: repeat(2, 1fr); } .brief { overflow-x: auto; } .brief .fine ol { columns: 1; } }
 `;
 
@@ -826,7 +846,7 @@ interface Series { name: string; color: string; values: number[]; kind: 'bar' | 
 function YearChart({ title, takeaway, years, series, refLine, fmt }: {
   title: string; takeaway: string; years: string[]; series: Series[]; refLine?: { value: number; label: string }; fmt: (v: number) => string;
 }) {
-  const W = 360, H = 150, l = 44, r = 8, t = 10, b = 22;
+  const W = 360, H = 112, l = 44, r = 8, t = 10, b = 22;
   const all = series.flatMap((s) => s.values).concat(refLine ? [refLine.value] : []).concat([0]);
   const lo = Math.min(...all), hi = Math.max(...all);
   const span = hi - lo || 1;
@@ -913,6 +933,41 @@ const ProFormaCharts: React.FC<{ m: BriefModel }> = ({ m }) => {
   );
 };
 
+/** The year-by-year forecast. `rows` may be a selection of the projection's years; each row still says which year it is. */
+const ProFormaTable: React.FC<{ m: BriefModel; rows: any[] }> = ({ m, rows }) => (
+        <table>
+          <thead>
+            <tr>
+              <th style={{ textAlign: 'center' }}>Date / Period</th><th className="num">Asset Value</th><th className="num">Gross Income</th><th className="num">Vacancy</th>
+              <th className="num">OpEx</th><th className="num">NOI</th><th className="num">Debt Service</th><th className="num" style={{ color: '#059669' }}>Net Cash Flow</th>
+              <th className="num">CoC %</th><th className="num">Cap Rate</th><th className="num">Loan Balance</th><th className="num" style={{ color: '#059669' }}>Ending Equity</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p: any, i) => {
+              const cf = Number(p.cashFlow ?? p.netCashFlow ?? 0);
+              const coc = Number(p.cashOnCash ?? 0);
+              return (
+                <tr key={i} className={i % 2 ? 'alt' : ''}>
+                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{p.calendarYear || m.startYear + (p.year || i + 1) - 1} <span style={{ fontSize: 9.5, color: '#64748b', fontWeight: 400 }}>(Yr {p.year || i + 1})</span></td>
+                  <td className="num">{cur(p.propertyValue)}</td>
+                  <td className="num">{cur(p.grossPotentialIncome ?? p.effectiveGrossIncome ?? 0)}</td>
+                  <td className="num" style={{ color: '#e11d48' }}>{cur(p.vacancyLoss || 0)}</td>
+                  <td className="num" style={{ color: '#64748b' }}>{cur(p.operatingExpenses || 0)}</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{cur(p.netOperatingIncome ?? 0)}</td>
+                  <td className="num" style={{ color: '#64748b' }}>{cur(p.debtService ?? 0)}</td>
+                  <td className="num" style={{ fontWeight: 800, color: cf >= 0 ? '#059669' : '#e11d48' }}>{cur(cf)}</td>
+                  <td className="num" style={{ fontWeight: 600, color: coc >= 0 ? '#047857' : '#e11d48' }}>{pct(coc)}</td>
+                  <td className="num">{pct(Number(p.capRate ?? 0))}</td>
+                  <td className="num" style={{ color: '#64748b' }}>{cur(p.loanBalanceRemaining ?? p.endingLoanBalance ?? 0)}</td>
+                  <td className="num" style={{ fontWeight: 700, color: '#059669' }}>{cur(p.equity ?? 0)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+);
+
 /** What a reader should know that does not belong in the headline: how the pro forma was built, and what the records show. */
 const NotesBox: React.FC<{ m: BriefModel }> = ({ m }) => {
   const notes: Array<{ title: string; text: string }> = [];
@@ -969,6 +1024,10 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
 
   const rentBuild = (m.proj as any[]).filter((p) => p.methodologyFootnote);
 
+  // Page 1 holds 15 years. A longer hold shows the first ten, every fifth and the exit year there, and every year further on
+  const condensed = m.proj.length > 15;
+  const overviewRows = (m.proj as any[]).filter((_, i) => !condensed || i < 10 || (i + 1) % 5 === 0 || i === m.proj.length - 1);
+
   // Methodology and diligence provenance are disclosures: they close the document in fine print
   const disclosures: Array<{ title: string; text: string }> = [
     { title: 'Acquisition Price & Basis', text: `Reconciled against official ${m.county ?? 'county'} assessed valuation (${m.parcelTotals.assessed > 0 ? `${cur(m.parcelTotals.assessed)} total assessed basis` : 'county tax roll'}) and purchase contract terms.` },
@@ -992,8 +1051,8 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
         </div>
       )}
 
-      {/* SHEET 1 (11 x 17): executive summary on top, the pro forma in the middle, the figures that defend it below */}
-      <div className="lead">
+      {/* PAGE 1: the whole proposal on one sheet. The verdict, the headline figures, the flags, then the forecast and what it shows */}
+      <div className="p1">
       <div className="hdr">
         <div>
           <div className="row">
@@ -1014,8 +1073,6 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
 
       <StoplightBanner m={m} />
 
-      <NapkinMath m={m} />
-
       <LongRunBar m={m} mc={monteCarlo} />
 
       <div className="score keyt k5">
@@ -1033,49 +1090,26 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
         </div>
       )}
 
-      {/* The pro forma and the figures that defend it, centered in the rest of the sheet */}
-      <div className={`box split pf${m.proj.length > 18 ? ' dense' : ''}`}>
-        <div className="bh"><span>📊 {m.holdYears}-Year Pro-Forma Forecast</span><span className="sub">Calendar-Year Cash Flow Waterfall</span></div>
-        <table>
-          <thead>
-            <tr>
-              <th style={{ textAlign: 'center' }}>Date / Period</th><th className="num">Asset Value</th><th className="num">Gross Income</th><th className="num">Vacancy</th>
-              <th className="num">OpEx</th><th className="num">NOI</th><th className="num">Debt Service</th><th className="num" style={{ color: '#059669' }}>Net Cash Flow</th>
-              <th className="num">CoC %</th><th className="num">Cap Rate</th><th className="num">Loan Balance</th><th className="num" style={{ color: '#059669' }}>Ending Equity</th>
-            </tr>
-          </thead>
-          <tbody>
-            {m.proj.map((p: any, i) => {
-              const cf = Number(p.cashFlow ?? p.netCashFlow ?? 0);
-              const coc = Number(p.cashOnCash ?? 0);
-              return (
-                <tr key={i} className={i % 2 ? 'alt' : ''}>
-                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{p.calendarYear || m.startYear + (p.year || i + 1) - 1} <span style={{ fontSize: 9.5, color: '#64748b', fontWeight: 400 }}>(Yr {p.year || i + 1})</span></td>
-                  <td className="num">{cur(p.propertyValue)}</td>
-                  <td className="num">{cur(p.grossPotentialIncome ?? p.effectiveGrossIncome ?? 0)}</td>
-                  <td className="num" style={{ color: '#e11d48' }}>{cur(p.vacancyLoss || 0)}</td>
-                  <td className="num" style={{ color: '#64748b' }}>{cur(p.operatingExpenses || 0)}</td>
-                  <td className="num" style={{ fontWeight: 700 }}>{cur(p.netOperatingIncome ?? 0)}</td>
-                  <td className="num" style={{ color: '#64748b' }}>{cur(p.debtService ?? 0)}</td>
-                  <td className="num" style={{ fontWeight: 800, color: cf >= 0 ? '#059669' : '#e11d48' }}>{cur(cf)}</td>
-                  <td className="num" style={{ fontWeight: 600, color: coc >= 0 ? '#047857' : '#e11d48' }}>{pct(coc)}</td>
-                  <td className="num">{pct(Number(p.capRate ?? 0))}</td>
-                  <td className="num" style={{ color: '#64748b' }}>{cur(p.loanBalanceRemaining ?? p.endingLoanBalance ?? 0)}</td>
-                  <td className="num" style={{ fontWeight: 700, color: '#059669' }}>{cur(p.equity ?? 0)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="box split pf">
+        <div className="bh"><span>📊 {m.holdYears}-Year Pro-Forma Forecast</span><span className="sub">{condensed ? 'Selected years; every year is in the full table that follows' : 'Calendar-Year Cash Flow Waterfall'}</span></div>
+        <ProFormaTable m={m} rows={overviewRows} />
         <ProFormaCharts m={m} />
       </div>
       </div>
 
-      {/* PAGE 2: where the numbers come from, and the notes on how the pro forma was built */}
-      <div className="pg">
+      {/* PAGE 2 onward justifies page 1: the arithmetic of the first full year, then where every figure came from */}
+      <div className="pg p2">
+        <NapkinMath m={m} />
         <SourcesTable m={m} />
         <NotesBox m={m} />
       </div>
+
+      {condensed && (
+        <div className={`box split pf pg${m.proj.length > 18 ? ' dense' : ''}`}>
+          <div className="bh"><span>{m.holdYears}-Year Pro-Forma, every year</span><span className="sub">Calendar-Year Cash Flow Waterfall</span></div>
+          <ProFormaTable m={m} rows={m.proj as any[]} />
+        </div>
+      )}
 
       {/* PAGE 3: where cash-on-cash is maximized */}
       <DownPaymentSection m={m} />
