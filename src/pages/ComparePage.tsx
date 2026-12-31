@@ -16,6 +16,7 @@ import { MetricsPanel } from '../components/compare/MetricsPanel';
 import { FiltersPanel } from '../components/compare/FiltersPanel';
 import { SavedPanel } from '../components/compare/SavedPanel';
 import { UpdateBaselineModal } from '../components/compare/UpdateBaselineModal';
+import { ParameterHistoryModal } from '../components/studio/modals/ParameterHistoryModal';
 import {
   ComparisonColumn,
   MergedColumnNote,
@@ -446,6 +447,31 @@ export const ComparePage: React.FC = () => {
     setBaselineBusy(false);
   };
 
+  // --- Scenario history: one property's saved runs (view, diff, snapshot, restore) -------
+
+  const [historyDealId, setHistoryDealId] = useState<string | null>(null);
+  const historyDeal = deals.find((d) => d.id === historyDealId) ?? null;
+  // With one property on the board it is the one meant; otherwise the owner picks
+  const boardDealId = columns.length > 0 && columns.every((c) => c.dealId === columns[0].dealId) ? columns[0].dealId : null;
+
+  /** Put a saved run's inputs back on the property, and redraw the board from them. */
+  const handleRestoreRun = async (inputs: DealInputs) => {
+    if (!historyDeal) return;
+    const { error } = await supabase.from('deals')
+      .update({ purchase_price: inputs.purchasePrice, inputs: inputs as any, updated_at: new Date().toISOString() })
+      .eq('id', historyDeal.id);
+    if (error) {
+      window.alert('The inputs could not be restored, and nothing was changed. Try again.');
+      throw error;
+    }
+    const next = deals.map((d) => (d.id === historyDeal.id ? ({ ...d, purchase_price: inputs.purchasePrice, inputs } as DealRecord) : d));
+    setDeals(next);
+    if (columnsRef.current.length > 0) {
+      const built = await columnsForConfig(configFromColumns(columnsRef.current, metrics, view), next);
+      setColumns(built.columns);
+    }
+  };
+
   // --- Render ---------------------------------------------------------------------------
 
   const selectedInquiryDeal = useMemo(() => {
@@ -540,6 +566,16 @@ export const ComparePage: React.FC = () => {
             <h1 className="text-xl sm:text-2xl font-black text-white tracking-tight">Compare</h1>
             <p className="text-xs text-slate-400 mt-0.5">Underwrite prospective deals side by side, or compare the properties you own.</p>
           </div>
+          {boardDealId ? (
+            <button type="button" onClick={() => setHistoryDealId(boardDealId)} className="shrink-0 px-3 py-1.5 rounded-xl border border-slate-700 text-xs font-bold text-slate-200 hover:bg-slate-800 transition">
+              ⚡ Scenario History
+            </button>
+          ) : deals.length > 0 && (
+            <select aria-label="Scenario history" value="" onChange={(e) => setHistoryDealId(e.target.value || null)} className="shrink-0 max-w-[55%] px-3 py-1.5 rounded-xl border border-slate-700 bg-slate-950 text-xs font-bold text-slate-200">
+              <option value="">⚡ Scenario History…</option>
+              {deals.map((d) => <option key={d.id} value={d.id}>{resolveDealDisplayName(d)}</option>)}
+            </select>
+          )}
         </div>
 
         {showStarter ? (
@@ -760,6 +796,9 @@ export const ComparePage: React.FC = () => {
           error={baselineError}
           onConfirm={(c) => { void handleConfirmBaseline(c); }}
         />
+      )}
+      {historyDeal && (
+        <ParameterHistoryModal isOpen deal={historyDeal} onClose={() => setHistoryDealId(null)} onRestore={handleRestoreRun} />
       )}
     </div>
   );
