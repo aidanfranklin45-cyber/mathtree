@@ -3,6 +3,7 @@ import { DealRecord, DealMetrics, DealInputs } from '../../../lib/math/types';
 import { AssumptionsLedger } from '../AssumptionsLedger';
 import { DealDocumentsList } from '../DealDocumentsList';
 import { DocumentLineage } from '../DocumentLineage';
+import { FigureSources } from '../FigureSources';
 import { ChecksSummary } from '../ChecksSummary';
 import { DiligenceDisclosures } from '../DiligenceDisclosures';
 
@@ -14,7 +15,7 @@ interface DiligenceTabProps {
   onOpenEdit: () => void;
   /** Opens the reader to add documents to this property. */
   onAddDocuments: () => void;
-  /** Changes when original files are stored, so the list reads itself again. */
+  /** Changes when the list of documents stored before #193 should be read again. */
   docsVersion: number;
 }
 
@@ -49,6 +50,7 @@ export const DiligenceTab: React.FC<DiligenceTabProps> = ({ deal, metrics, onPat
             selfManaged={!inputs.manageProperty}
           />
         </div>
+        <div className="pt-3"><FigureSources record={inputs.intakeRecord as Parameters<typeof FigureSources>[0]['record']} /></div>
         {(inputs.intakeRecord as { lineage?: import('../../../lib/ingestion/lineage').TraceRow[] } | undefined)?.lineage && (
           <div className="pt-3"><DocumentLineage rows={(inputs.intakeRecord as { lineage: import('../../../lib/ingestion/lineage').TraceRow[] }).lineage} /></div>
         )}

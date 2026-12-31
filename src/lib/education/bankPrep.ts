@@ -56,7 +56,7 @@ export const WHAT_TO_BRING: BringGroup[] = [
       'The brief: your figures, each with where it came from, so you can show your work.',
       'The reasons behind your assumptions, written down, so each can be defended.',
       'A downside case: what happens to the loan payment coverage if rents fall or vacancy rises.',
-      'The original documents, kept with the property, so you can show where a figure came from.',
+      'Where each figure came from: the document, and the line and page it was read from. Keep the originals yourself, so you can hand them over when asked.',
     ],
   },
 ];

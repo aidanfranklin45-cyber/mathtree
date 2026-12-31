@@ -18,5 +18,6 @@ outside `supabase/migrations/` on purpose: the live schema was never built from 
 | 13 | Market benchmarks table (**not applied**) |
 | 15 | Dropped utility meters and meter readings |
 | 16 | Private bucket for the original documents (access follows the deal's owner), and the `deal_documents` list |
+| 17 | Stop keeping original documents: step 1 drops the upload rules, step 2 (after emptying the bucket) drops the table and bucket (**not applied**) |
 
 Still the owner's to do: switch on leaked-password protection (Supabase Auth dashboard, Auth, Passwords).

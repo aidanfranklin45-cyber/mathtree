@@ -7,7 +7,8 @@
  */
 
 import type { IntakeDocument } from './intake';
-import type { DocumentFigure } from './intakeRecord';
+import { mergeIntakeRecord, type DocumentFigure, type FigureSource, type IntakeRecord, type RecordedCheck, type RecordedDocument, type RecordedFigure } from './intakeRecord';
+import type { TraceRow } from './lineage';
 import { buildDealPatch, type DealPatch } from './toDealInputs';
 import { reconcileBasis, TRACKED_INPUTS, type InputBasis } from '@engine/underwritingAssumptions';
 import { ASSET_LABEL, deduceAsset, type WizardAsset } from './wizardMap';
@@ -41,7 +42,11 @@ export interface ProposedChange {
   /** For an expense ratio: the yearly costs it is a share of. */
   netCosts?: number;
   /** Other readings of the same figure that disagree with it, each with the text to show. */
-  alternatives?: Array<{ value: number; how: string; text: string }>;
+  alternatives?: Array<{ value: number; how: string; text: string; sources?: FigureSource[] }>;
+  /** Where in the documents this figure was read (`evidenceTrail.ts` fills it in). */
+  sources?: FigureSource[];
+  /** Set when the owner swapped the document's figure for their profile's or for a number of their own. */
+  override?: 'profile' | 'owner';
   /** The document's figure is far from what the owner's own assumption would be: the owner is asked which to use. */
   variance?: Variance;
 }
@@ -115,11 +120,11 @@ export function applyChoices(proposal: Proposal, choices: Record<string, Choice>
     if (!choice || !c.variance) return c;
     if (choice.use === 'mine') {
       if (expected.basis[c.key]) basis[c.key] = expected.basis[c.key];
-      return { ...c, value: c.variance.expected, proposed: c.variance.expectedText, how: `Your own assumption${c.variance.why ? `: ${c.variance.why}` : ''}`, reliability: 'executed' as const };
+      return { ...c, override: 'profile' as const, value: c.variance.expected, proposed: c.variance.expectedText, how: `Your own assumption${c.variance.why ? `: ${c.variance.why}` : ''}`, reliability: 'executed' as const };
     }
     if (!Number.isFinite(choice.value) || choice.value < 0) return c;
     basis[c.key] = { source: 'owner', label: TRACKED_INPUTS[c.key] ?? humanize(c.key), value: choice.value, rationale: 'Entered by you for this property' };
-    return { ...c, value: choice.value, proposed: formatValue(c.key, choice.value), how: 'The number you entered for this property', reliability: 'executed' as const };
+    return { ...c, override: 'owner' as const, value: choice.value, proposed: formatValue(c.key, choice.value), how: 'The number you entered for this property', reliability: 'executed' as const };
   });
   return { ...proposal, changes, patch: { ...proposal.patch, basis } };
 }
@@ -248,6 +253,7 @@ export function figureRows(proposal: Proposal, applied: Set<string>): Array<Omit
   return proposal.changes.filter((c) => applied.has(c.key)).map((c) => ({
     key: c.key, label: c.label, text: c.proposed, how: c.how, reliability: c.reliability, documentType: provenance[c.key]?.documentType,
     value: typeof c.value === 'number' || typeof c.value === 'string' ? c.value : undefined,
+    ...(c.sources && c.sources.length > 0 ? { sources: c.sources } : {}),
   }));
 }
 
@@ -283,7 +289,8 @@ export function withChosenValue(proposal: Proposal, key: string, value: number):
       return { ...c, value: rederived, proposed: formatValue(c.key, rederived), variance: undefined, waitingOn: undefined, how: c.how.replace(/(divided by|over) rent [\d,]+( \(the rent underwritten; the income table shows [\d,]+\))?/, (_m, word: string) => `${word} rent ${Math.round(value * 12).toLocaleString()} (the rent you chose)`) };
     }
     if (c.key !== key) return c;
-    const chosen: ProposedChange = { ...c, value, how: 'The figure you chose from those the documents gave', reliability: 'executed', unsure: false, chosen: true, alternatives: undefined };
+    const picked = c.alternatives?.find((a) => a.value === value);
+    const chosen: ProposedChange = { ...c, ...(picked?.sources ? { sources: picked.sources } : {}), value, how: 'The figure you chose from those the documents gave', reliability: 'executed', unsure: false, chosen: true, alternatives: undefined };
     if (key === 'grossRentPerMonth') {
       const annual = Math.round(value * 1200) / 100;
       chosen.proposed = `${formatValue(key, value)} a month (${formatValue('grossRentAnnual', annual)} a year${units > 0 ? `, ${formatValue('monthlyRentPerUnit', Math.round((value / units) * 100) / 100)} a unit` : ''})`;
@@ -301,10 +308,19 @@ export function releaseDependents(proposal: Proposal, key: string): Proposal {
   return { ...proposal, changes: proposal.changes.map((c) => (c.waitingOn === key ? { ...c, waitingOn: undefined } : c)) };
 }
 
+/** What was read in this session, to be added to the deal's record of where its figures came from. */
+export interface ReadSession {
+  documents: RecordedDocument[];
+  lineage?: TraceRow[];
+  checks?: RecordedCheck[];
+  now?: Date;
+}
+
 export function buildApplication(
   deal: { inputs?: Record<string, any> | null },
   proposal: Proposal,
   ticked: Set<string>,
+  read?: ReadSession,
 ): Application {
   const inputsPatch: Record<string, unknown> = {};
   const basis: Record<string, InputBasis> = {};
@@ -317,6 +333,16 @@ export function buildApplication(
   const existing = (deal.inputs ?? {}) as Record<string, any>;
   if (Object.keys(inputsPatch).length > 0) {
     inputsPatch.assumptionBasis = reconcileBasis({ ...(existing.assumptionBasis ?? {}), ...basis }, { ...existing, ...inputsPatch });
+  }
+  if (read && Object.keys(inputsPatch).length > 0) {
+    const figures: RecordedFigure[] = figureRows(proposal, ticked).map((f) => {
+      const override = proposal.changes.find((c) => c.key === f.key)?.override;
+      return {
+        key: f.key, label: f.label, value: f.value ?? null, source: override ?? 'document', how: `${f.text}. ${f.how}`.slice(0, 400),
+        ...(override ? {} : { reliability: f.reliability, ...(f.documentType ? { documentType: f.documentType } : {}), ...(f.sources ? { sources: f.sources } : {}) }),
+      };
+    });
+    inputsPatch.intakeRecord = mergeIntakeRecord(existing.intakeRecord as IntakeRecord | undefined, { ...read, figures, claims: Object.values(proposal.patch.claims), notes: proposal.patch.notes });
   }
   const top: Application['top'] = {};
   if (ticked.has('purchasePrice') && typeof inputsPatch.purchasePrice === 'number') top.purchase_price = inputsPatch.purchasePrice;

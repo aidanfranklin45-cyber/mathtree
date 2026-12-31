@@ -1,14 +1,16 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import type { DocumentType, IntakeDocument } from '../../lib/ingestion/intake';
 import { DOCUMENT_PROFILES, DOCUMENT_TYPES } from '../../lib/ingestion/documentTypes';
-import { validateIntake, type IntakeIssue } from '../../lib/ingestion/validate';
+import { documentChecks, validateIntake, type IntakeIssue } from '../../lib/ingestion/validate';
 import { applyChoices, attachVariances, proposeChanges, type Choice, type Expected, type Proposal } from '../../lib/ingestion/apply';
 import { missingInputsFor, resolveProfileAssumptions } from '../../lib/engine/compute';
 import { FORM_FIELD_FOR_KEY } from '../../lib/ingestion/wizardMap';
 import { getAssumptionDefaults, useAssumptionVersion } from '../../lib/engine/assumptionDefaults';
 import { managerChoice } from '@engine/underwritingAssumptions';
 import { readDocument, type ParsedDocument } from '../../lib/ingestion/client';
-import { groundIntake } from '../../lib/ingestion/lineage';
+import { groundIntake, traceDocument, type TraceRow } from '../../lib/ingestion/lineage';
+import { attachSources } from '../../lib/ingestion/evidenceTrail';
+import type { RecordedCheck, RecordedDocument } from '../../lib/ingestion/intakeRecord';
 import { extractFileRead, isReadableFile, READABLE_EXTENSIONS } from '../../lib/ingestion/extractText';
 
 /** What the owner accepted. The caller decides what to do with it: save it to a deal, or fill a form. */
@@ -16,6 +18,8 @@ export interface IntakeAcceptance {
   proposal: Proposal;
   ticked: Set<string>;
   docs: IntakeDocument[];
+  /** What was read and where each line is, for the deal's record. */
+  read: { documents: RecordedDocument[]; lineage: TraceRow[]; checks: RecordedCheck[] };
 }
 
 interface Props {
@@ -87,7 +91,12 @@ export const DocumentIntake: React.FC<Props> = ({ deal, knownNames = [], applyLa
   const assumptionVersion = useAssumptionVersion();
 
   const docs = useMemo<IntakeDocument[]>(() => (reads ?? []).flatMap((r) => (r.parsed && r.parsed.intake.documentType !== 'unknown' ? [r.parsed.intake] : [])), [reads]);
-  const proposal = useMemo(() => (docs.length > 0 ? proposeChanges(docs, deal, { assetClass: proposeAssetClass, manager: managerForDeal(deal) }) : null), [docs, deal, proposeAssetClass]);
+  const proposal = useMemo(() => {
+    if (docs.length === 0) return null;
+    const next = proposeChanges(docs, deal, { assetClass: proposeAssetClass, manager: managerForDeal(deal) });
+    attachSources(next, (reads ?? []).flatMap((r) => (r.parsed && r.parsed.intake.documentType !== 'unknown' ? [{ doc: r.parsed.intake, name: r.source.name, text: r.source.text }] : [])));
+    return next;
+  }, [docs, reads, deal, proposeAssetClass]);
   // What the owner's profile would use for this property, to compare the document's figures with: the size, price and lease structure come
   // from the documents where the form has none yet, and none of the assumption figures themselves are passed in
   const expected = useMemo<Expected | null>(() => {
@@ -168,7 +177,11 @@ export const DocumentIntake: React.FC<Props> = ({ deal, knownNames = [], applyLa
   const apply = async () => {
     if (!proposal) return;
     setBusy(true);
-    const ok = await onApply({ proposal: expected ? applyChoices(proposal, choices, expected) : proposal, ticked, docs });
+    const ok = await onApply({ proposal: expected ? applyChoices(proposal, choices, expected) : proposal, ticked, docs, read: {
+      documents: (reads ?? []).flatMap((r) => (r.parsed && r.parsed.documentType !== 'unknown' ? [{ name: r.source.name, type: r.parsed.documentType, model: r.parsed.model }] : [])),
+      lineage: (reads ?? []).flatMap((r) => (r.parsed && r.parsed.intake.documentType !== 'unknown' ? traceDocument(r.parsed.intake, r.source.text, r.source.name) : [])),
+      checks: docs.flatMap((d) => documentChecks(d)),
+    } });
     setBusy(false);
     if (ok) setApplied(true);
     else setNote('Could not apply that. Try again.');

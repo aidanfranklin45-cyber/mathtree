@@ -68,8 +68,9 @@ export function documentLines(text: string): DocLine[] {
   return out;
 }
 
+// A comma is a thousands separator only before exactly three digits: in a CSV line ("1A,5600,2026-01-01") it is only the column break
 const hasNumber = (text: string, n: number): boolean =>
-  numberForms(n).some((f) => new RegExp(`(?<![\\d.,])${escapeRe(f)}(?!\\d|[.,]\\d)`).test(text));
+  numberForms(n).some((f) => new RegExp(`(?<![\\d.])(?<!\\d,(?=\\d{3}(?!\\d)))${escapeRe(f)}(?!\\d|\\.\\d|,\\d{3}(?!\\d))`).test(text));
 
 const firstWord = (label: string): string => (label.toLowerCase().match(/[a-z]{3,}/g) ?? [])[0] ?? '';
 
@@ -176,7 +177,7 @@ export function traceDocument(doc: IntakeDocument, text: string, documentName = 
 
 /** Where a piece of text is in the document: the first line that carries it, ignoring case and spacing. */
 export function locateText(lines: DocLine[], text: string): { page: number | null; line: number; snippet: string } | null {
-  const norm = (x: string) => x.toLowerCase().replace(/[s,]+/g, ' ').trim();
+  const norm = (x: string) => x.toLowerCase().replace(/[\s,]+/g, ' ').trim();
   const want = norm(text);
   if (!want) return null;
   const hit = lines.find((l) => norm(l.text).includes(want));

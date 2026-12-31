@@ -28,15 +28,29 @@ export interface FieldProvenance {
   evidence?: string;
   /** For an expense ratio: the yearly costs it is a share of, so it can be re-derived if the owner chooses a different rent. */
   netCosts?: number;
+  /** The document fields the figure was built from, so each can be found in its document's text and recorded (`evidenceTrail.ts`). */
+  reads?: FieldRead[];
 }
 
+/** One field of one document that a figure was built from. */
+export interface FieldRead { doc: IntakeDocument; value: number | string; quote?: string }
+
 /** The reader's own confidence and quote for a field it returned. */
-type Reading = { confidence: number; evidence?: string } | null | undefined;
+type Reading = { value?: unknown; confidence: number; evidence?: string } | null | undefined;
+
+/** A line's category is the reader's sorting, not something printed in the document: it is not evidence for a figure. */
+const CATEGORIES = new Set(['rent', 'recoveries', 'other_income', 'vacancy_credit_loss', 'property_tax', 'insurance', 'utilities', 'repairs_maintenance', 'management', 'payroll', 'marketing', 'professional_fees', 'reserves_capex', 'debt_service', 'depreciation_amortization', 'other']);
+
+const fieldReads = (doc: IntakeDocument, readings: Reading[]): FieldRead[] => readings.flatMap((r) => {
+  const v = r?.value;
+  if (!r || (typeof v !== 'number' && typeof v !== 'string') || v === '' || (typeof v === 'string' && CATEGORIES.has(v))) return [];
+  return [{ doc, value: v, ...(r.evidence ? { quote: r.evidence } : {}) }];
+});
 
 /** Two readings of the same figure that differ by more than this are different numbers, not rounding. */
 export const COMPETING_TOLERANCE = 0.01;
 
-export interface CompetingFigure { value: number; how: string }
+export interface CompetingFigure { value: number; how: string; reads?: FieldRead[] }
 
 export interface DealPatch {
   /** Merged into the deal's inputs when the owner confirms. Engine-read keys only. */
@@ -81,6 +95,7 @@ type LeaseRow = {
   escalationType: string;
   escalationRate: number;
   _reliability: Reliability;
+  _reads: FieldRead[];
 };
 
 class Builder {
@@ -104,15 +119,15 @@ class Builder {
       const chosen = this.patch[key];
       if (RANK[existing.reliability] === RANK[reliability] && typeof value === 'number' && typeof chosen === 'number') {
         const seen = [chosen, ...(this.alternatives[key] ?? []).map((a) => a.value)];
-        if (seen.every((v) => Math.abs(value - v) > Math.max(1e-9, Math.abs(v)) * COMPETING_TOLERANCE)) (this.alternatives[key] ??= []).push({ value, how });
+        if (seen.every((v) => Math.abs(value - v) > Math.max(1e-9, Math.abs(v)) * COMPETING_TOLERANCE)) (this.alternatives[key] ??= []).push({ value, how, reads: fieldReads(doc, readings) });
       }
       return;
     }
     delete this.alternatives[key]; // a more reliable source replaces the figure, and whatever competed with it
     this.patch[key] = value;
-    const known = readings.filter((r): r is { confidence: number; evidence?: string } => !!r);
+    const known = readings.filter((r): r is NonNullable<Reading> => !!r);
     this.provenance[key] = {
-      documentType: doc.documentType, reliability, how,
+      documentType: doc.documentType, reliability, how, reads: fieldReads(doc, readings),
       ...(known.length > 0 ? { confidence: Math.min(...known.map((r) => r.confidence)) } : {}),
       ...(known.some((r) => r.evidence) ? { evidence: known.find((r) => r.evidence)!.evidence } : {}),
     };
@@ -182,6 +197,7 @@ function leaseFromLeaseDoc(doc: LeaseIntake, notes: string[]): LeaseRow | null {
     escalationType,
     escalationRate,
     _reliability: 'executed',
+    _reads: fieldReads(doc, [doc.baseRent, doc.commencementDate, doc.expirationDate, doc.premises, doc.escalationValue, doc.expenseStructure]),
   };
 }
 
@@ -204,6 +220,7 @@ function leasesFromRentRoll(doc: RentRollIntake, notes: string[]): LeaseRow[] {
       // A rent roll never states escalations. Flat is explicit here so the engine does not fall back to its own 3%.
       escalationRate: 0,
       _reliability: 'reported',
+      _reads: fieldReads(doc, [row.unit, row.monthlyRent, row.leaseStartDate, row.leaseEndDate]),
     });
     if (val(row.status) === 'notice_to_vacate') notes.push(`${val(row.tenantName) ?? `Row ${i + 1}`} is on notice to vacate; it is still counted as paying rent.`);
   });
@@ -334,7 +351,7 @@ function applyUnitMix(b: Builder, doc: OfferingMemorandumIntake, leasesEmitted: 
   const priced = rows.filter((r) => r.current !== null);
   const mixReadings: Reading[] = doc.unitMix.filter((r) => val(r.unitCount) !== null && val(r.currentMonthlyRent) !== null).flatMap((r) => [r.unitCount, r.currentMonthlyRent]);
   const units = rows.reduce((s, r) => s + (r.count as number), 0);
-  if (units > 0 && val(doc.unitCount) === null) b.set('unitCount', units, doc, 'Sum of the unit mix in the offering memorandum');
+  if (units > 0 && val(doc.unitCount) === null) b.set('unitCount', units, doc, 'Sum of the unit mix in the offering memorandum', doc.unitMix.map((r) => r.unitCount));
   if (priced.length === 0) return;
   const pricedUnits = priced.reduce((s, r) => s + (r.count as number), 0);
   const monthly = round2(priced.reduce((s, r) => s + (r.count as number) * (r.current as number), 0));
@@ -355,17 +372,17 @@ function applyUnitMix(b: Builder, doc: OfferingMemorandumIntake, leasesEmitted: 
 }
 
 function applyLoan(b: Builder, doc: LoanTermsIntake, ctx: PatchContext, missing: string[]): void {
-  b.set('interestRate', val(doc.interestRatePercent), doc, 'Rate stated in the loan document');
+  b.set('interestRate', val(doc.interestRatePercent), doc, 'Rate stated in the loan document', [doc.interestRatePercent]);
   // Term and amortization are different things. Both are set so the engine can tell them apart.
-  b.set('loanTermYears', val(doc.termYears), doc, 'Maturity stated in the loan document');
-  b.set('amortizationYears', val(doc.amortizationYears), doc, 'Amortization period stated in the loan document');
-  b.set('financingType', val(doc.rateType), doc, 'Rate type stated in the loan document');
-  b.set('interestOnlyYears', val(doc.interestOnlyYears), doc, 'Interest-only period stated in the loan document');
+  b.set('loanTermYears', val(doc.termYears), doc, 'Maturity stated in the loan document', [doc.termYears]);
+  b.set('amortizationYears', val(doc.amortizationYears), doc, 'Amortization period stated in the loan document', [doc.amortizationYears]);
+  b.set('financingType', val(doc.rateType), doc, 'Rate type stated in the loan document', [doc.rateType]);
+  b.set('interestOnlyYears', val(doc.interestOnlyYears), doc, 'Interest-only period stated in the loan document', [doc.interestOnlyYears]);
   const amount = val(doc.loanAmount);
-  b.set('loanAmount', amount, doc, 'Loan amount stated in the loan document');
+  b.set('loanAmount', amount, doc, 'Loan amount stated in the loan document', [doc.loanAmount]);
   const price = ctx.purchasePrice ?? (b.patch.purchasePrice as number | undefined) ?? null;
   if (amount !== null && price && price > 0) {
-    b.set('downPaymentPercent', round2((1 - amount / price) * 100), doc, `Down payment = 1 - loan ${Math.round(amount).toLocaleString()} / price ${Math.round(price).toLocaleString()}`);
+    b.set('downPaymentPercent', round2((1 - amount / price) * 100), doc, `Down payment = 1 - loan ${Math.round(amount).toLocaleString()} / price ${Math.round(price).toLocaleString()}`, [doc.loanAmount]);
   } else if (amount !== null) {
     missing.push('downPaymentPercent (a loan amount was found but there is no purchase price to turn it into a down payment)');
   }
@@ -390,10 +407,10 @@ export function buildDealPatch(docs: IntakeDocument[], ctx: PatchContext = {}): 
   // Price first: the loan mapping needs it.
   for (const doc of ordered) {
     if (doc.documentType === 'purchase_agreement') {
-      b.set('purchasePrice', val(doc.purchasePrice), doc, 'Price in the purchase agreement');
-      b.set('closingDate', val(doc.closingDate), doc, 'Closing date in the purchase agreement');
-      b.set('closingCosts', val(doc.buyerClosingCosts), doc, 'Buyer closing costs in the purchase agreement');
-      b.set('address', val(doc.address), doc, 'Address in the purchase agreement');
+      b.set('purchasePrice', val(doc.purchasePrice), doc, 'Price in the purchase agreement', [doc.purchasePrice]);
+      b.set('closingDate', val(doc.closingDate), doc, 'Closing date in the purchase agreement', [doc.closingDate]);
+      b.set('closingCosts', val(doc.buyerClosingCosts), doc, 'Buyer closing costs in the purchase agreement', [doc.buyerClosingCosts]);
+      b.set('address', val(doc.address), doc, 'Address in the purchase agreement', [doc.address]);
     }
   }
   if (ctx.purchasePrice && !b.patch.purchasePrice) b.patch.purchasePrice = ctx.purchasePrice;
@@ -418,15 +435,16 @@ export function buildDealPatch(docs: IntakeDocument[], ctx: PatchContext = {}): 
   if (leases.length > 0) {
     const reliability: Reliability = leases.some((l) => l._reliability === 'executed') ? 'executed' : 'reported';
     const fromDoc = ordered.find((d) => d.documentType === 'lease') ?? ordered.find((d) => d.documentType === 'rent_roll')!;
-    b.patch.leases = leases.map(({ _reliability, ...rest }) => rest);
+    b.patch.leases = leases.map(({ _reliability, _reads, ...rest }) => rest);
     b.provenance.leases = {
       documentType: fromDoc.documentType,
       reliability,
+      reads: leases.flatMap((l) => l._reads),
       how: `${leases.length} tenant(s); ${leases.filter((l) => l._reliability === 'executed').length} read from leases, the rest from the rent roll`,
     };
     // One lease structure for the deal when every lease agrees; otherwise leave it to each lease.
     const types = new Set(leases.map((l) => l.leaseType).filter(Boolean));
-    if (types.size === 1) b.set('leaseType', [...types][0], fromDoc, 'Every lease uses the same expense structure');
+    if (types.size === 1) b.set('leaseType', [...types][0], fromDoc, 'Every lease uses the same expense structure', leases.flatMap((l) => l._reads).filter((r) => r.value === [...types][0]).map((r) => ({ value: r.value, confidence: 1, evidence: r.quote })));
   }
   for (const doc of ordered) if (doc.documentType === 'rent_roll') {
     const totals = rentRollTotals(doc);
@@ -442,11 +460,11 @@ export function buildDealPatch(docs: IntakeDocument[], ctx: PatchContext = {}): 
         applyLoan(b, doc, ctx, missing);
         break;
       case 'offering_memorandum': {
-        b.set('address', val(doc.address), doc, 'Address in the offering memorandum');
-        b.set('city', val(doc.city), doc, 'Offering memorandum');
-        b.set('state', val(doc.state), doc, 'Offering memorandum');
-        b.set('zip', val(doc.zip), doc, 'Offering memorandum');
-        b.set('primaryApn', val(doc.apn), doc, 'Parcel number in the offering memorandum');
+        b.set('address', val(doc.address), doc, 'Address in the offering memorandum', [doc.address]);
+        b.set('city', val(doc.city), doc, 'Offering memorandum', [doc.city]);
+        b.set('state', val(doc.state), doc, 'Offering memorandum', [doc.state]);
+        b.set('zip', val(doc.zip), doc, 'Offering memorandum', [doc.zip]);
+        b.set('primaryApn', val(doc.apn), doc, 'Parcel number in the offering memorandum', [doc.apn]);
         b.set('squareFeet', val(doc.squareFeet), doc, 'Offering memorandum', [doc.squareFeet]);
         b.set('unitCount', val(doc.unitCount), doc, 'Offering memorandum', [doc.unitCount]);
         b.set('yearBuilt', val(doc.yearBuilt), doc, 'Year built in the offering memorandum', [doc.yearBuilt]);
