@@ -21,6 +21,8 @@ import type { BenchDocument } from './documents';
 export function benchProfile() {
   const p = suggestedStartingPoints(null);
   for (const key of Object.keys(p.assets) as Array<keyof typeof p.assets>) p.assets[key] = { ...p.assets[key], usesPropertyManager: false };
+  // Keeps the utilities on while vacant: the bench's figures were set when the engine always carried them
+  p.carryUtilitiesWhenVacant = true;
   return p;
 }
 

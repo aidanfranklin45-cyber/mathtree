@@ -59,6 +59,8 @@ export function seedForm(deal: DealRecord): Form {
     insurance: str(i.annualInsurance ?? i.insurance),
     maintenance: str(i.annualMaintenance ?? i.maintenance),
     utilities: str(i.annualUtilities ?? i.utilities),
+    // Blank: this property follows the owner's profile election
+    carryUtilities: typeof i.carryUtilitiesWhenVacant === 'boolean' ? String(i.carryUtilitiesWhenVacant) : '',
     sellingCost: str(i.sellingCostPercent),
     rehabCosts: str(i.rehabCosts ?? i.rehabBudget),
     closingCosts: str(i.closingCosts),
@@ -178,6 +180,7 @@ export function buildInputs(f: Form, deal: DealRecord): Record<string, any> {
     annualInsurance: opt(f.insurance),
     annualMaintenance: opt(f.maintenance),
     annualUtilities: opt(f.utilities),
+    carryUtilitiesWhenVacant: f.carryUtilities === 'true' ? true : f.carryUtilities === 'false' ? false : undefined,
     exitCapTiming: f.exitCapTiming || 'amortized',
     marketTier: f.marketTier || 'Tier 2',
     propertyClass: f.propertyClass || 'Class B',

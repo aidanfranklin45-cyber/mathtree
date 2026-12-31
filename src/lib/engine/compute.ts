@@ -1,9 +1,9 @@
 import type { DealInputs, DealMetrics, DealRecord, SensitivityMatrix, TaxMetrics } from '../math/types';
-import { calculateProjections, calculateSensitivityMatrix, calculateTaxMetrics, calculatePooledIrr, IncompleteInputsError } from './index';
+import { calculateProjections, calculateSensitivityMatrix, calculateTaxMetrics, calculatePooledIrr, checkRunInputs, IncompleteInputsError } from './index';
 import { applyLeaseExpiryDefaults } from '../../../supabase/functions/_shared/leaseExpiry';
 import { getExpiryDefaults } from './expiryDefaults';
 import { getAssumptionDefaults } from './assumptionDefaults';
-import { KEYS, checkEngineInputs, parseClosingDate, stated, type MissingInput } from '../../../supabase/functions/_shared/inputRequirements';
+import { KEYS, parseClosingDate, stated, type MissingInput } from '../../../supabase/functions/_shared/inputRequirements';
 import { seedFromAssumptions, DEFAULT_CLOSING_WEEKS, type InputBasis } from '../../../supabase/functions/_shared/underwritingAssumptions';
 
 /**
@@ -71,7 +71,7 @@ export function resolveProfileAssumptions(deal: AnyDeal, overrides?: Partial<Dea
 
 /** What a property still lacks once the owner's assumptions have been applied: the facts only the property can state. */
 export function missingInputsFor(deal: AnyDeal, overrides?: Partial<DealInputs>): MissingInput[] {
-  return checkEngineInputs(String(deal.asset_class ?? deal.assetType ?? 'commercial'), prepareEngineInputs(deal, overrides));
+  return checkRunInputs(String(deal.asset_class ?? deal.assetType ?? 'commercial'), prepareEngineInputs(deal, overrides));
 }
 
 /** Merge facts into engine-ready inputs (same normalisation the old edge function applied), then the owner's assumptions for what is unstated. */
@@ -89,6 +89,14 @@ export function prepareEngineInputs(deal: AnyDeal, overrides?: Partial<DealInput
 
   // The owner's own assumptions fill what the property leaves unstated, live (a property's own figure always wins)
   Object.assign(inputs, resolveProfileAssumptions(deal, overrides).filled);
+
+  // Utilities while vacant is a yes or no, not a figure: the deal's own answer wins, else the profile's, live. Unanswered stays unanswered
+  // (the engine asks where it matters); anything that is not a yes or no is not an answer.
+  if (typeof inputs.carryUtilitiesWhenVacant !== 'boolean') {
+    const election = getAssumptionDefaults().assumptions.carryUtilitiesWhenVacant;
+    if (typeof election === 'boolean') inputs.carryUtilitiesWhenVacant = election;
+    else delete inputs.carryUtilitiesWhenVacant;
+  }
 
   // A pipeline deal being sized for feasibility has no closing date yet. It is assumed to close the owner's stated number of weeks after the
   // day the analysis is run, and the preliminary amortization schedule starts there. Dated leases are measured from a real closing date,

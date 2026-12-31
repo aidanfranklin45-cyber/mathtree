@@ -14,7 +14,8 @@ import type { ExpenseCategory, IntakeDocument, LeaseIntake, LoanTermsIntake, Off
 import { missing as missingValue, val } from './intake';
 import { DOCUMENT_PROFILES } from './documentTypes';
 import { leaseMonthlyRent, rentRollTotals, rowMonthlyRent, statementTotals } from './normalize';
-import { checkEngineInputs, type MissingInput } from '../../../supabase/functions/_shared/inputRequirements';
+import type { MissingInput } from '../../../supabase/functions/_shared/inputRequirements';
+import { checkRunInputs } from '../engine';
 import { TRACKED_INPUTS, type InputBasis } from '../../../supabase/functions/_shared/underwritingAssumptions';
 
 export interface FieldProvenance {
@@ -500,7 +501,7 @@ export function buildDealPatch(docs: IntakeDocument[], ctx: PatchContext = {}): 
   const omClass = omDoc && omDoc.documentType === 'offering_memorandum' ? omDoc.assetClass.value : null;
   const assetClass = ctx.assetClass ?? omClass ?? 'commercial';
   const merged: Record<string, unknown> = { ...(ctx.existingInputs ?? {}), ...b.patch };
-  const missingInputs = checkEngineInputs(assetClass, merged);
+  const missingInputs = checkRunInputs(assetClass, merged);
   const missingText = [...missing, ...missingInputs.map((m) => `${m.key} (${m.label})`)];
 
   // A parsed figure is recorded with the document it came from, in the same form every other number on a deal is

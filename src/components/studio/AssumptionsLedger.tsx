@@ -37,6 +37,7 @@ export const AssumptionsLedger: React.FC<Props> = ({ deal, metrics, onOpenEdit }
       assetClass: String(deal.asset_class ?? 'commercial'),
       metrics,
       assumedClosingWeeks: getAssumptionDefaults().assumptions.assumedClosingWeeks ?? DEFAULT_CLOSING_WEEKS,
+      profileUtilitiesReason: getAssumptionDefaults().assumptions.carryUtilitiesWhenVacantRationale,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deal, metrics, version]);

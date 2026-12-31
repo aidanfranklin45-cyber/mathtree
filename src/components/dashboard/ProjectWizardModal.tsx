@@ -105,7 +105,7 @@ const seed = (a: Asset): W => {
     price: '', down: '', closing: '', closingDate: '', rehab: '', grossRent: '', other: '',
     vacancy: '', rentGrowth: '', opexRatio: '', expenseGrowth: '',
     rate: '', amort: '', maturity: '', exitCap: '', apprec: '', exitYear: '', discountRate: '', sellingCost: '',
-    capexKind: 'annual', capexValue: '', managementFee: '', payroll: '', taxes: '', insurance: '', maintenance: '', utilities: '',
+    capexKind: 'annual', capexValue: '', managementFee: '', payroll: '', taxes: '', insurance: '', maintenance: '', utilities: '', carryUtilities: '',
     storageUnits: '', storageSqft: '', storageAutomated: 'false', storageRentPerUnit: '', storageGrossRent: '',
     multiUnits: '', multiSqft: '', multiRentPerUnit: '', multiGrossRent: '',
     commSqft: '', commAnnualRent: '', commGrossRent: '',
@@ -239,6 +239,7 @@ export const ProjectWizardModal: React.FC<Props> = ({ isOpen, onClose, onProject
   const provide = (key: string, value: string) => {
     if (key === 'address') { set({ location: value }); return; }
     if (key === 'manageProperty') { set({ manageProperty: value }); return; }
+    if (key === 'carryUtilitiesWhenVacant') { set({ carryUtilities: value }); return; }
     const field = FORM_FIELD_FOR_KEY[key];
     if (!field) return;
     set(key === 'capexReserveAnnual' ? { [field]: value, capexKind: 'annual' } : { [field]: value });
@@ -509,6 +510,7 @@ export const ProjectWizardModal: React.FC<Props> = ({ isOpen, onClose, onProject
         capexReserveAnnual: w.capexKind === 'percent' ? undefined : capex,
         capexReservePercent: w.capexKind === 'percent' ? capex : undefined,
         annualTaxes: opt(w.taxes), annualInsurance: opt(w.insurance), annualMaintenance: opt(w.maintenance), annualUtilities: opt(w.utilities),
+        carryUtilitiesWhenVacant: w.carryUtilities ? w.carryUtilities === 'true' : undefined,
         marketTier: w.marketTier, propertyClass: w.propertyClass, facilityType: w.facilityType,
         commTier: w.marketTier, commClass: w.propertyClass, storageTier: w.marketTier, storageClass: w.propertyClass,
         exitYear: hold, holdingPeriod: hold, discountRate: opt(w.discountRate), exitCapTiming: profile.exitCapTiming,

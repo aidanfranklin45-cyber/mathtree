@@ -89,7 +89,7 @@ export const KEYS = {
   utilities: ['annualUtilities', 'utilities'],
 } as const;
 
-const hasRentSource = (inputs: Record<string, any>): boolean =>
+export const hasRentSource = (inputs: Record<string, any>): boolean =>
   (Array.isArray(inputs.leases) && inputs.leases.length > 0) ||
   ['grossRentAnnual', 'grossRevenueAnnual', 'annualRent', 'grossAnnualRent', 'grossRentPerMonth', 'grossRentMonthly', 'monthlyGrossRent', 'monthlyRent', 'storageGrossRentMonthly', 'grossStorageRentMonthly']
     .some((k) => (stated(inputs, k) ?? 0) > 0) ||
