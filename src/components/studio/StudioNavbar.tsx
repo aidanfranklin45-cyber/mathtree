@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { DealRecord, DealMetrics } from '../../lib/math/types';
 import { openDealBrief, openLenderBrief } from '../../lib/export/pdfBrief';
 import { exportDealProformaCSV } from '../../lib/export/csvExport';
-import { operationsPrefetchProps } from '../../lib/prefetchRoutes';
 import { resolveDealDisplayName } from '../../lib/math/pointInTime';
 import { STAGE_LABEL, type StageLens } from '../../lib/studio/stageLens';
 
@@ -15,10 +14,8 @@ interface StudioNavbarProps {
   activeTab: string;
   onSelectTab: (tab: string) => void;
   onOpenEditModal: () => void;
-  onOpenHistoryModal?: () => void;
   onOpenShare?: () => void;
   onOpenRemodel?: () => void;
-  scenarioCount?: number;
 }
 
 /** Same modules, order, icons and descriptions as the legacy analysis-module dropdown. */
@@ -49,7 +46,7 @@ const ASSET_LABEL: Record<string, string> = {
 };
 
 export const StudioNavbar: React.FC<StudioNavbarProps> = ({
-  deal, metrics, lens, activeTab, onSelectTab, onOpenEditModal, onOpenHistoryModal, onOpenShare, onOpenRemodel, scenarioCount = 0,
+  deal, metrics, lens, activeTab, onSelectTab, onOpenEditModal, onOpenShare, onOpenRemodel,
 }) => {
   const [moduleOpen, setModuleOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -234,29 +231,13 @@ export const StudioNavbar: React.FC<StudioNavbarProps> = ({
                     <span>Share with Collaborators</span>
                   </button>
                 )}
-                {onOpenHistoryModal && (
-                  <button type="button" onClick={onOpenHistoryModal} className={`${menuBtn} justify-between text-slate-200`}>
-                    <div className="flex items-center space-x-2.5"><span className="text-sm">⚡</span><span>Scenario History &amp; Diff</span></div>
-                    <span className="px-1.5 rounded-full bg-slate-950 text-[10px] font-mono font-bold text-slate-400">{scenarioCount}</span>
-                  </button>
-                )}
                 {onOpenRemodel && isOwned && !deal.is_shared && (
                   <button type="button" onClick={onOpenRemodel} className={`${menuBtn} text-slate-200`}>
                     <span className="text-sm">🏗️</span><span>Remodel scenarios</span>
                   </button>
                 )}
-                <div className="my-1 border-t border-slate-800" />
-                <Link to={`/compare?dealId=${encodeURIComponent(deal.id)}`} className={`${menuBtn} text-slate-200`} title="Compare this property">
-                  <span className="text-sm">⚖️</span>
-                  <span>Compare</span>
-                </Link>
-                {lens.showOperations && (
-                  <Link to="/operations" {...operationsPrefetchProps} className={`${menuBtn} text-emerald-300`} title="Property Management">
-                    <span className="text-emerald-400 shrink-0">🍀</span>
-                    <span>Property Management</span>
-                  </Link>
-                )}
-                <div className="my-1 border-t border-slate-800" />
+                {/* Compare, Property Management and scenario history live in the header hubs and the Operate tab now (#157) */}
+                {((onOpenShare && !deal.is_shared) || (onOpenRemodel && isOwned && !deal.is_shared)) && <div className="my-1 border-t border-slate-800" />}
                 <button onClick={() => { void openDealBrief(deal.id); }} className={`${menuBtn} text-slate-200`}>
                   <svg className="w-3.5 h-3.5 text-rose-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" /></svg>
                   <span>Print Executive Brief (PDF)</span>
