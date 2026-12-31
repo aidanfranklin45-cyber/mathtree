@@ -13,5 +13,7 @@
  *                other income besides rent is an input (grows with rent, takes vacancy, carries no expense ratio)
  *  2026-12-18.1  portfolio IRR is one money-weighted IRR on the deals' pooled, dated equity flows (was: average of deal IRRs above 0%);
  *                aggregatePortfolio removed
+ *  2026-12-23.1  no invented numbers (#224): an amount that is not a number ("1,200", "$950", "3%") is asked for again (was: read as
+ *                0, as 1, or as a 2% appreciation); holding-period wealth uses the projections' cash invested and loan (was: ignored rehabBudget)
  */
-export const ENGINE_VERSION = '2026-12-18.1';
+export const ENGINE_VERSION = '2026-12-23.1';
