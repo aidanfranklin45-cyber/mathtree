@@ -36,7 +36,10 @@ describe('county cross-check', () => {
     expect(check(stored, 'acres')).toMatchObject({ agrees: true, county: 2.6 });
     expect(check(stored, 'acres')!.detail).toContain('across 2 parcels');
     expect(check(stored, 'buildingArea')).toMatchObject({ agrees: true, county: 28_400 });
-    expect(check({ ...stored, totalAcreage: 3.1 }, 'acres')).toMatchObject({ agrees: false, county: 3.1 });
+    // the saved package total goes stale when a parcel is switched off or added: the included parcels are what is underwritten
+    expect(check({ ...stored, totalAcreage: 7.6 }, 'acres')).toMatchObject({ agrees: true, county: 2.6 });
+    expect(check({ ...stored, totalAcreage: 2.6, parcels: [{}, {}] }, 'acres')).toMatchObject({ county: 2.6 });
+    expect(check({ ...stored, parcels: [{ acres: 2.6 }, {}] }, 'acres')!.detail).toContain('1 of 2 parcels');
   });
 
   it("accepts a year inside the county's range when it lists several buildings, and names an effective-year match", () => {

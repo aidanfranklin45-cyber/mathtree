@@ -2,7 +2,7 @@
  * The county cross-check: where the county's parcel record and a document both state the same physical fact about the property (land area,
  * year built, building area), say whether they agree. It is a tie-out for the owner to read, not an input: the engine never sees it.
  *
- * Pure. The county side is the parcel record saved on the deal (`assessorData`, the included `parcels`, the package's `totalAcreage`). The
+ * Pure. The county side is the parcel record saved on the deal (`assessorData`, the included `parcels`; the package's `totalAcreage` only when no included parcel states an area). The
  * document side is the intake record's figures that are still the document's (`source: 'document'`); a figure the owner changed is theirs,
  * not the document's, and is not compared. A figure missing on either side gives no line. Nothing is inferred or filled in.
  */
@@ -53,9 +53,15 @@ export function countyCrossCheck(stored: Record<string, any> | null | undefined)
   const many = parcels.length > 1;
   const checks: CountyCheck[] = [];
 
-  // Land area: the package total when several parcels are underwritten together
+  /** Said when only some of the included parcels state a figure, so a partial total is never read as the whole. */
+  const partial = (field: string): string => {
+    const stating = parcels.filter((p) => num(p[field]) !== null).length;
+    return many && stating < parcels.length ? ` (the county states it for ${stating} of ${parcels.length} parcels, so its total is partial)` : '';
+  };
+
+  // Land area: the included parcels. The saved package total is not updated when a parcel is switched off or added, so it is only the fallback
   const sumAcres = Math.round(parcels.reduce((s, p) => s + (num(p.acres) ?? 0), 0) * 1000) / 1000;
-  const countyAcres = (many ? num(stored.totalAcreage) : null) ?? (sumAcres > 0 ? sumAcres : null);
+  const countyAcres = sumAcres > 0 ? sumAcres : many ? num(stored.totalAcreage) : null;
   const docAcres = documentValue(stored, 'acres');
   if (countyAcres !== null && docAcres !== null) {
     const diff = Math.abs(docAcres - countyAcres);
@@ -63,9 +69,9 @@ export function countyCrossCheck(stored: Record<string, any> | null | undefined)
     const county = many ? `${acresText(countyAcres)} across ${parcels.length} parcels` : acresText(countyAcres);
     checks.push({
       key: 'acres', label: 'Land area', county: countyAcres, document: docAcres, agrees,
-      detail: agrees
+      detail: (agrees
         ? `Land area agrees: the document says ${acresText(docAcres)}, the county ${county}`
-        : `Land area differs: the document says ${acresText(docAcres)}, the county ${county} (${pctOff(docAcres, countyAcres)} apart)`,
+        : `Land area differs: the document says ${acresText(docAcres)}, the county ${county} (${pctOff(docAcres, countyAcres)} apart)`) + partial('acres'),
     });
   }
 
@@ -96,9 +102,9 @@ export function countyCrossCheck(stored: Record<string, any> | null | undefined)
     const agrees = Math.abs(docArea - sumArea) / sumArea <= AREA_TOLERANCE;
     checks.push({
       key: 'buildingArea', label: 'Building area', county: sumArea, document: docArea, agrees,
-      detail: agrees
+      detail: (agrees
         ? `Building area agrees: the document says ${sqftText(docArea)}, the county ${sqftText(sumArea)}`
-        : `Building area differs: the document says ${sqftText(docArea)}, the county ${sqftText(sumArea)} (${pctOff(docArea, sumArea)} apart). Documents often give rentable area and the county gross floor area`,
+        : `Building area differs: the document says ${sqftText(docArea)}, the county ${sqftText(sumArea)} (${pctOff(docArea, sumArea)} apart). Documents often give rentable area and the county gross floor area`) + partial('buildingSqFt'),
     });
   }
 
