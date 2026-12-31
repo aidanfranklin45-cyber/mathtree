@@ -87,7 +87,7 @@ describe('printed briefs (public sample deal)', () => {
     const r = await render('/demo-brief', 'What the simulation varied', 'investor');
     console.log(`investor brief PDF: ${join(outDir, 'investor.pdf')} (${r.sheets} sheets)`);
     // The story, in the order a lender reads it
-    const order = ['projected to be profitable|projected to be marginal|not projected to be profitable', '10-year pro-forma forecast', 'where the numbers come from', 'down payment & leverage sensitivity', 'monte carlo simulation'];
+    const order = ['projected to be profitable|projected to be marginal|not projected to be profitable', '10-year pro-forma forecast', 'the back-of-the-napkin math', 'where the numbers come from', 'down payment & leverage sensitivity', 'monte carlo simulation'];
     let at = -1;
     for (const alt of order) {
       const i = Math.min(...alt.split('|').map((t) => { const k = r.text.indexOf(t); return k < 0 ? Infinity : k; }));
@@ -136,7 +136,7 @@ describe('a long pipeline deal (15-year hold, partial first year, two parcels)',
   it('keeps the overview on page one, the chart titles with their charts, and the parcels behind the pro forma', async () => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
-    const { DealBrief } = await import('../../src/components/brief/DealBrief');
+    const { DealBrief, BRIEF_CSS } = await import('../../src/components/brief/DealBrief');
     const deal: any = {
       id: 'long', title: 'Burger Pad', asset_class: 'commercial', status: 'prospect', purchase_price: 300_000,
       inputs: withLegacyDefaults('commercial', {
@@ -156,19 +156,21 @@ describe('a long pipeline deal (15-year hold, partial first year, two parcels)',
     const html = renderToStaticMarkup(React.createElement(DealBrief, { model: m, monteCarlo: mc }));
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
     try {
-      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html}</body></html>`);
+      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html.replace(/<style>[\s\S]*?<\/style>/, () => `<style>${BRIEF_CSS}</style>`)}</body></html>`);
       await page.emulateMedia({ media: 'print' });
       const pdf = await page.pdf({ format: 'Letter', landscape: true, printBackground: true, preferCSSPageSize: true });
       writeFileSync(join(outDir, 'long-pipeline.pdf'), pdf);
       console.log(`long pipeline PDF: ${join(outDir, 'long-pipeline.pdf')}`);
       (await measureGroups(page)).forEach((h, i) => expect(h, `page ${i + 1} is ${Math.round(h)}px tall`).toBeLessThanOrEqual(PRINTABLE_HEIGHT));
       expectNoOrphanSheets(await pageTexts(pdf));
+      expect((await pageTexts(pdf)).at(-1)!.length, 'the last sheet holds little more than the footer').toBeGreaterThan(500);
       const pages = (await pageTexts(pdf)).map((t) => t.toLowerCase());
       const where = (needle: string) => pages.findIndex((t) => t.includes(needle));
-      // The three chart titles and the first chart's takeaway share one page
+      // The three chart titles and the first chart's takeaway share one page with the verdict
       const titles = ['does the income cover the loan?', 'how thick is the lender', 'what does the equity grow to?'].map(where);
       expect(titles.every((i) => i >= 0)).toBe(true);
       expect(new Set(titles).size, 'chart titles are split across pages').toBe(1);
+      expect(titles[0], 'the charts are not on page 1').toBe(0);
       expect(where('net operating income covers the loan payment') === titles[0] || where('net operating income first covers') === titles[0], 'a chart is on a different page from its title').toBe(true);
       // The overview comes first, with the stoplight; the parcel table and rent roll come after the pro forma
       expect(where('target rate')).toBe(0);
@@ -180,6 +182,49 @@ describe('a long pipeline deal (15-year hold, partial first year, two parcels)',
       expect(pages[0]).toContain('Burger Pad'.toLowerCase());
       // Pipeline prospect with no rent roll: that box is not printed at all
       expect(pages.join(' ')).not.toContain('no rent roll on file');
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+});
+
+describe('page 2 with long document sources', () => {
+  // A real deal read from documents carries a sentence or two of reasoning on most lines: the table and its notes must not strand a few lines
+  const sentence = 'Operating costs 365,440 (taxes 120,000, insurance 40,000, utilities 80,000, repairs and maintenance 60,000, professional fees 20,000), without management and reserves, less tenant reimbursements 45,000, divided by rent 1,452,000. ';
+  it.each([0, 40, 80, 110, 140, 180, 220])('leaves no near-empty sheet with %i characters of reasoning a line', async (length) => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { DealBrief, BRIEF_CSS } = await import('../../src/components/brief/DealBrief');
+    const keys = ['address', 'purchasePrice', 'closingCosts', 'grossRentPerMonth', 'vacancyRate', 'expenseRatio', 'rentGrowth', 'downPaymentPercent', 'interestRate', 'loanTerm', 'exitYear', 'targetCapRate', 'sellingCostPercent', 'discountRate', 'capexReserveAnnual', 'annualTaxes', 'annualInsurance', 'annualMaintenance', 'annualUtilities'];
+    const inputs = withLegacyDefaults('commercial', {
+      address: '5101 W Powerhouse Rd, Yakima, WA 98908', primaryApn: '18132643001', assessorData: { owner: 'POWERHOUSE HOLDINGS LLC', acres: 5.82, yearBuilt: 2023, buildingSqFt: 75_708, totalAssessedValue: 4_200_000 },
+      purchasePrice: 3_000_000, downPaymentPercent: 25, interestRate: 6.5, loanTerm: 25, exitYear: 10, closingDate: '2026-07-15', closingCosts: 60_000, leaseType: 'NNN', discountRate: 8, targetCapRate: 7,
+      vacancyRate: 5, expenseRatio: 18, rentGrowth: 3, grossRentPerMonth: 24_000, monthlyRent: 24_000, sellingCostPercent: 6, capexReserveAnnual: 5000, annualTaxes: 30_000, annualInsurance: 9000, annualMaintenance: 8000, annualUtilities: 6000,
+    }) as Record<string, any>;
+    const how = sentence.repeat(2).slice(0, length);
+    inputs.intakeRecord = {
+      documents: [{ name: '5101 W Powerhouse Rd Offering Memorandum 2026.pdf', type: 'offering_memorandum' }],
+      figures: [
+        ...keys.filter((k) => inputs[k] !== undefined).map((k) => ({ key: k, label: k, value: inputs[k], source: 'document', how, documentType: 'offering_memorandum' })),
+        { key: 'acres', label: 'Acres', value: 3.75, source: 'document', how }, { key: 'yearBuilt', label: 'Year built', value: 1962, source: 'document', how }, { key: 'squareFeet', label: 'Square feet', value: 14_400, source: 'document', how },
+      ],
+    };
+    const m = buildBriefModel({ id: 'docs', title: '5101 W POWERHOUSE RD', asset_class: 'commercial', status: 'prospect', purchase_price: 3_000_000, inputs } as any, [], []);
+    const { runMonteCarlo } = await import('../../src/lib/engine');
+    const html = renderToStaticMarkup(React.createElement(DealBrief, { model: m, monteCarlo: runMonteCarlo('commercial', m.monteCarloInputs, { runs: 200, seed: 7 }) }));
+    const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+    try {
+      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html.replace(/<style>[\s\S]*?<\/style>/, () => `<style>${BRIEF_CSS}</style>`)}</body></html>`);
+      await page.emulateMedia({ media: 'print' });
+      const pdf = await page.pdf({ format: 'Letter', landscape: true, printBackground: true, preferCSSPageSize: true });
+      writeFileSync(join(outDir, `long-sources-${length}.pdf`), pdf);
+      const pages = await pageTexts(pdf);
+      expectNoOrphanSheets(pages);
+      // The notes stay whole, and whatever follows the first page of arithmetic is not a stray line or two
+      const notes = pages.findIndex((t) => t.toLowerCase().includes('records show'));
+      expect(pages[notes].toLowerCase()).toContain('partial first year');
+      // The longest sources a ledger line can carry may run to a third sheet, which the check above keeps well filled
+      if (length <= 180) expect(notes, 'the notes are not on page 2').toBe(1);
     } finally {
       await page.close();
     }
@@ -226,29 +271,31 @@ describe('page 1 tells the napkin story for each kind of deal', () => {
   it.each(cases)('$name', async ({ name, asset, inputs, verdict, mustHave, mustNot }) => {
     const React = await import('react');
     const { renderToStaticMarkup } = await import('react-dom/server');
-    const { DealBrief } = await import('../../src/components/brief/DealBrief');
+    const { DealBrief, BRIEF_CSS } = await import('../../src/components/brief/DealBrief');
     const deal: any = { id: 'f', title: 'fixture deal', asset_class: asset, status: 'prospect', inputs: withLegacyDefaults(asset as any, inputs) };
     const m = buildBriefModel(deal, [], []);
     const html = renderToStaticMarkup(React.createElement(DealBrief, { model: m, monteCarlo: null }));
     const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
     try {
-      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html}</body></html>`);
+      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html.replace(/<style>[\s\S]*?<\/style>/, () => `<style>${BRIEF_CSS}</style>`)}</body></html>`);
       await page.emulateMedia({ media: 'print' });
       const pdf = await page.pdf({ format: 'Letter', landscape: true, printBackground: true, preferCSSPageSize: true });
       writeFileSync(join(outDir, `napkin-${asset}-${name.replace(/[^a-z0-9]+/gi, '-').slice(0, 40)}.pdf`), pdf);
       const pages = (await pageTexts(pdf)).map((t) => t.toLowerCase());
-      // Page 1 is the overview and fits one sheet: the pro forma starts on page 2
-      expect(pages[0]).toContain('the back-of-the-napkin math');
-      expect(pages[0]).not.toContain('10-year pro-forma forecast');
-      expect(pages[1]).toContain('pro-forma forecast');
+      // Page 1 is the whole proposal on one sheet: the verdict, the pro forma and its charts. Page 2 shows the arithmetic behind it
+      expect(pages[0]).toContain('10-year pro-forma forecast');
+      expect(pages[0]).toContain('what does the equity grow to?');
+      expect(pages[0]).not.toContain('the back-of-the-napkin math');
+      expect(pages[1]).toContain('the back-of-the-napkin math');
+      const story = `${pages[0]} ${pages[1]}`;
       if (verdict) expect(pages[0]).toContain(verdict);
-      for (const t of mustHave) expect(pages[0], `page 1 is missing "${t}"`).toContain(t);
-      for (const t of mustNot ?? []) expect(pages[0], `page 1 must not say "${t}"`).not.toContain(t);
+      for (const t of mustHave) expect(story, `pages 1 and 2 are missing "${t}"`).toContain(t);
+      for (const t of mustNot ?? []) expect(story, `pages 1 and 2 must not say "${t}"`).not.toContain(t);
       expect(pages[0]).not.toContain(' tenants');
       // The header carries no parcel number
       expect(pages[0]).not.toContain('apn');
       // The story reads in order: earns, then the yield, then whether it pays for itself
-      const at = ['1. what it earns', '2. what it cost, and the yield', '3. whether it pays for itself'].map((t) => pages[0].indexOf(t));
+      const at = ['1. what it earns', '2. what it cost, and the yield', '3. whether it pays for itself'].map((t) => pages[1].indexOf(t));
       expect(at.every((i) => i >= 0) && at[0] < at[1] && at[1] < at[2]).toBe(true);
     } finally {
       await page.close();

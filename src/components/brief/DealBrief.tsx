@@ -17,6 +17,7 @@ const orNP = (v: string | null | undefined): string => (v && v.trim() ? v : NP);
 /**
  * Print sizes are tuned for readability: body 12px, tables 11.5px, headline figures 17-22px (roughly 9pt and up on paper).
  * Each major section starts a new landscape page (`.pg`); fine print (methodology and disclosures) closes the document.
+ * The deal brief's page 1 (`.p1`) is the whole proposal on one letter sheet, set tighter than the pages that justify it.
  */
 export const BRIEF_CSS = `
 @page { size: letter landscape; margin: 8mm 10mm; }
@@ -130,9 +131,51 @@ div.notes { padding-left: 10px; }
 .brief .nkf { font-size: 10px; color: #92400e; font-weight: 600; margin-top: 4px; line-height: 1.35; }
 .brief .clamp3 { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .brief .fine { break-inside: auto; page-break-inside: auto; }
+.brief .fine .tail { break-inside: avoid; page-break-inside: avoid; }
+@media print { .brief .fine ol, .brief .fine ul, .brief .fine ul.cols { font-size: 8.5px; line-height: 1.28; } .brief .fine ul.cols { columns: 3; } .brief .fine .tail > ul { columns: 2; column-gap: 24px; } .brief .fine li { margin-bottom: 2px; } .brief .fine p { margin-top: 2px; font-size: 8px; } .brief .fine .foot { margin-top: 3px; } }
 .brief .fine ul.cols { columns: 2; column-gap: 24px; font-size: 9px; color: #475569; margin: 0 0 6px 0; padding-left: 16px; line-height: 1.4; }
 .brief .fine ul.cols li { break-inside: avoid; margin-bottom: 2px; }
 .brief .pf.dense th, .brief .pf.dense td { padding: 2px 5px; font-size: 9.5px; }
+.brief .p1 .hdr { padding-bottom: 4px; margin-bottom: 6px; }
+.brief .p1 h1 { font-size: 17px; margin-top: 1px; }
+.brief .p1 .logo { font-size: 18px; }
+.brief .p1 .hmeta { margin-top: 1px; font-size: 11px; }
+.brief .p1 .hside { font-size: 10.5px; line-height: 1.45; }
+.brief .p1 .stop { padding: 4px 12px; margin-bottom: 6px; }
+.brief .p1 .stop svg { height: 46px; width: auto; }
+.brief .p1 .stopv { font-size: 18px; }
+.brief .p1 .stopt { font-size: 12px; margin-top: 1px; }
+.brief .p1 .stopm { font-size: 9px; margin-top: 1px; }
+.brief .p1 .lrb { padding: 3px 10px; margin-bottom: 6px; font-size: 10.5px; }
+.brief .p1 .score { margin-bottom: 6px; gap: 6px; }
+.brief .p1 .tile { padding: 4px 8px; }
+.brief .p1 .keyt .tv { font-size: 15px; margin-top: 1px; }
+.brief .p1 .keyt .meta { font-size: 9px; margin-top: 0; line-height: 1.3; }
+.brief .p1 .warn { padding: 3px 10px; margin-bottom: 6px; }
+.brief .p1 .warn p, .brief .p1 .warn ul { font-size: 9px; line-height: 1.3; }
+.brief .p1 .box { margin-bottom: 0; }
+.brief .p1 .bh { padding: 3px 10px; font-size: 11px; }
+.brief .p1 .pf th, .brief .p1 .pf td { padding: 1px 5px; font-size: 9.5px; line-height: 1.3; }
+.brief .p1 .mcg { padding: 5px 6px 4px 6px !important; gap: 6px; }
+.brief .p1 .mcg .mct { padding: 3px 8px !important; }
+.brief .mcols { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; align-items: start; }
+.brief .math table { font-size: 12.5px; line-height: 1.35; }
+.brief .math td { padding: 5.5px 8px; vertical-align: top; }
+.brief .math .how { font-size: 11px; color: #475569; }
+.brief .math .how strong { font-weight: 700; }
+/* long sources (notes written by the owner or quoted from documents) are set tighter so the page still holds them */
+.brief .math.tight table { font-size: 11px; line-height: 1.3; }
+.brief .math.tight td { padding: 3px 7px; }
+.brief .math.tight .how { font-size: 9.5px; }
+.brief .math.tighter table { font-size: 10px; line-height: 1.22; }
+.brief .math.tighter td { padding: 2px 6px; }
+.brief .math.tighter .how { font-size: 9px; }
+.brief .math.tighter th:nth-child(1) { width: 22% !important; }
+.brief .math.tighter th:nth-child(2) { width: 16% !important; }
+.brief .math .notegrp { break-inside: avoid; page-break-inside: avoid; }
+.brief .math .grp td { background: #f1f5f9; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; color: #475569; padding-top: 4px; }
+.brief .math .sum td { background: #ecfdf5; font-weight: 800; }
+.brief .math tr { break-inside: avoid; }
 @media print { .brief { padding: 0; max-width: none; } .brief .toolbar { display: none; } }
 @media screen and (max-width: 900px) { .brief .score { grid-template-columns: repeat(3, 1fr); } .brief .cards { grid-template-columns: 1fr; } .brief .mcg { grid-template-columns: repeat(2, 1fr); } .brief { overflow-x: auto; } .brief .fine ol { columns: 1; } }
 `;
@@ -821,7 +864,7 @@ interface Series { name: string; color: string; values: number[]; kind: 'bar' | 
 function YearChart({ title, takeaway, years, series, refLine, fmt }: {
   title: string; takeaway: string; years: string[]; series: Series[]; refLine?: { value: number; label: string }; fmt: (v: number) => string;
 }) {
-  const W = 360, H = 150, l = 44, r = 8, t = 10, b = 22;
+  const W = 360, H = 112, l = 44, r = 8, t = 10, b = 22;
   const all = series.flatMap((s) => s.values).concat(refLine ? [refLine.value] : []).concat([0]);
   const lo = Math.min(...all), hi = Math.max(...all);
   const span = hi - lo || 1;
@@ -908,41 +951,175 @@ const ProFormaCharts: React.FC<{ m: BriefModel }> = ({ m }) => {
   );
 };
 
+/** The year-by-year forecast. `rows` may be a selection of the projection's years; each row still says which year it is. */
+const ProFormaTable: React.FC<{ m: BriefModel; rows: any[] }> = ({ m, rows }) => (
+        <table>
+          <thead>
+            <tr>
+              <th style={{ textAlign: 'center' }}>Date / Period</th><th className="num">Asset Value</th><th className="num">Gross Income</th><th className="num">Vacancy</th>
+              <th className="num">OpEx</th><th className="num">NOI</th><th className="num">Debt Service</th><th className="num" style={{ color: '#059669' }}>Net Cash Flow</th>
+              <th className="num">CoC %</th><th className="num">Cap Rate</th><th className="num">Loan Balance</th><th className="num" style={{ color: '#059669' }}>Ending Equity</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((p: any, i) => {
+              const cf = Number(p.cashFlow ?? p.netCashFlow ?? 0);
+              const coc = Number(p.cashOnCash ?? 0);
+              return (
+                <tr key={i} className={i % 2 ? 'alt' : ''}>
+                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{p.calendarYear || m.startYear + (p.year || i + 1) - 1} <span style={{ fontSize: 9.5, color: '#64748b', fontWeight: 400 }}>(Yr {p.year || i + 1})</span></td>
+                  <td className="num">{cur(p.propertyValue)}</td>
+                  <td className="num">{cur(p.grossPotentialIncome ?? p.effectiveGrossIncome ?? 0)}</td>
+                  <td className="num" style={{ color: '#e11d48' }}>{cur(p.vacancyLoss || 0)}</td>
+                  <td className="num" style={{ color: '#64748b' }}>{cur(p.operatingExpenses || 0)}</td>
+                  <td className="num" style={{ fontWeight: 700 }}>{cur(p.netOperatingIncome ?? 0)}</td>
+                  <td className="num" style={{ color: '#64748b' }}>{cur(p.debtService ?? 0)}</td>
+                  <td className="num" style={{ fontWeight: 800, color: cf >= 0 ? '#059669' : '#e11d48' }}>{cur(cf)}</td>
+                  <td className="num" style={{ fontWeight: 600, color: coc >= 0 ? '#047857' : '#e11d48' }}>{pct(coc)}</td>
+                  <td className="num">{pct(Number(p.capRate ?? 0))}</td>
+                  <td className="num" style={{ color: '#64748b' }}>{cur(p.loanBalanceRemaining ?? p.endingLoanBalance ?? 0)}</td>
+                  <td className="num" style={{ fontWeight: 700, color: '#059669' }}>{cur(p.equity ?? 0)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+);
+
 /** What a reader should know that does not belong in the headline: how the pro forma was built, and what the records show. */
-const NotesBox: React.FC<{ m: BriefModel }> = ({ m }) => {
+/** What the records show beyond the figures. Printed inside the math table, so it can never be stranded on a sheet of its own. */
+const recordNotes = (m: BriefModel): Array<{ title: string; text: string }> => {
   const notes: Array<{ title: string; text: string }> = [];
   if (m.parcels.length > 1) notes.push({ title: 'Multi-parcel package', text: `${m.parcels.length} county parcels are underwritten together with ${cur(m.parcelTotals.assessed)} of combined assessed value on ${m.parcelTotals.acres.toFixed(2)} acres.` });
   if (m.rentVarianceMonthly !== null && Math.abs(m.rentVarianceMonthly) >= 0.5) notes.push({ title: 'Rent roll against underwriting', text: `The in-place rent roll is ${cur(m.rentRollMonthly)}/mo against ${cur(m.monthlyRent)}/mo underwritten (${m.rentVarianceMonthly >= 0 ? '+' : '-'}${cur(Math.abs(m.rentVarianceMonthly))}/mo).` });
   if (m.isProrated) notes.push({ title: 'Partial first year', text: `Year 1 holds ${Number(m.p0.operatingMonths)} months of operation. Cap rate and coverage on page 1 are read from the first full year.` });
-  if (notes.length === 0) return null;
-  return (
-    <div className="box split">
-      <div className="bh"><span>Notes</span><span className="sub">What the records show</span></div>
-      {notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n.title}><strong>{n.title}.</strong> {n.text}</li>)}</ul>}
-    </div>
-  );
+  return notes;
 };
 
-/** Where every figure comes from, in two columns so the page stays short. */
-const SourcesTable: React.FC<{ m: BriefModel }> = ({ m }) => {
-  if (m.figureSources.length === 0) return null;
-  const half = Math.ceil(m.figureSources.length / 2);
-  const cols = [m.figureSources.slice(0, half), m.figureSources.slice(half)];
+/**
+ * How tight the math table is set, from the estimated printed height of its taller column (two columns on a letter-landscape sheet).
+ * Each level: characters a line of the wide column holds, line height, row padding, all in print pixels.
+ */
+const DENSITY = [
+  { name: '', chars: 36, line: 15, pad: 12 },
+  { name: ' tight', chars: 42, line: 12.5, pad: 7 },
+  { name: ' tighter', chars: 52, line: 11, pad: 5 },
+] as const;
+/** The room under the box's title and the table's header on one sheet. */
+const MATH_HEIGHT = 690;
+
+/**
+ * The first full year's arithmetic and the source of every figure, in one table: each input stands on the line where it is used, with where it
+ * came from beside it. Inputs the three steps do not use are listed below them, so none is left out.
+ */
+const MathAndSources: React.FC<{ m: BriefModel }> = ({ m }) => {
+  const k = m.napkin;
+  const v = m.napkinVerdict;
+  const left = new Map(m.figureSources.map((r) => [r.label, r]));
+  type Line = { label: string; value: string; how?: string; source?: string; reason?: string; strong?: boolean; color?: string };
+  const worked = (label: string, value: string, how: string, extra: Partial<Line> = {}): Line => ({ label, value, how, source: 'Calculated', ...extra });
+  /** A line for a recorded input, taken out of the list so it prints once. */
+  const input = (ledger: string): Line[] => {
+    const r = left.get(ledger);
+    if (!r) return [];
+    left.delete(ledger);
+    return [{ label: r.label, value: r.value, source: r.source, reason: r.reason }];
+  };
+  /** A calculated line that carries the source of the input behind it. */
+  const from = (ledger: string, line: Line): Line => {
+    const r = input(ledger)[0];
+    return r ? { ...line, source: r.source, reason: r.reason } : line;
+  };
+
+  const rentUsed = left.get('Rent in the pro forma');
+  left.delete('Rent in the pro forma');
+  const earns: Line[] = [];
+  if (k.units && k.avgRentMonthly !== null) {
+    if (k.units.label === 'unit') earns.push({ label: 'Units', value: k.units.count.toLocaleString() });
+    const grew = k.enteredRentMonthly !== null && Math.abs(k.enteredRentMonthly - k.avgRentMonthly) >= 0.5;
+    earns.push(worked(k.units.label === 'home' ? 'Monthly rent' : 'Average rent per unit', `${cur(k.avgRentMonthly)}/mo`, grew ? `You entered ${cur(k.enteredRentMonthly!)}; ${k.basisYear} is after rent growth` : `${k.basisYear}, the first full year`));
+  }
+  earns.push(...input('Gross rent'));
+  earns.push(...input('Rent growth'));
+  earns.push(worked('Rent for the year', cur(k.grossRentAnnual), rentUsed?.reason ?? (k.units ? `${k.basisYear}, the first full year` : `${cur(k.grossRentMonthly)}/mo on average, ${k.basisYear}, the first full year`)));
+  earns.push(from('Vacancy and credit loss', { label: 'Less vacancy', value: cur(k.vacancyLoss), how: `${pctShort(m.vacancyPct)}% of rent`, color: '#e11d48' }));
+  const allIn = left.get('All-in operating expenses');
+  left.delete('All-in operating expenses');
+  earns.push(from('Operating expense ratio', { label: 'Less operating expenses', value: cur(k.operatingExpenses), how: `${pctShort(m.expenseRatioPct)}% of rent${allIn?.reason ? `: ${allIn.reason}` : ''}`, source: 'The pro forma' }));
+  earns.push(worked('Net operating income', cur(k.noi), 'Rent less vacancy and operating expenses', { strong: true }));
+
+  const cost: Line[] = [from('Purchase price', { label: 'Purchase price', value: cur(k.purchasePrice), source: 'The deal' })];
+  cost.push(...input('Buyer closing costs'));
+  if (k.rehabCosts + k.closingCosts > 0) cost.push(worked('Rehab and closing', cur(k.rehabCosts + k.closingCosts), `${cur(k.rehabCosts)} rehab plus ${cur(k.closingCosts)} closing`));
+  cost.push(worked('Total cost to buy', cur(k.totalCost), 'Price plus rehab and closing', { strong: true }));
+  cost.push(worked('Yield on cost', k.yieldOnCostPct !== null ? pct(k.yieldOnCostPct) : 'N/A', 'Net operating income over total cost', { strong: true, color: LIGHT_STYLE[v.light].fg }));
+  cost.push(from('Target rate', { label: 'Your target rate', value: `${v.targetRate.toFixed(1)}%`, source: 'Your profile' }));
+  cost.push(...input('Down payment'), ...input('Interest rate'), ...input('Loan term'));
+  if (k.loanConstantPct !== null) cost.push(worked('What the loan costs', pct(k.loanConstantPct), `A year of payments over the ${cur(k.loanAmount)} borrowed${k.leverage === 'negative' ? '. It is more than the property yields, so borrowing lowers the return' : k.leverage === 'positive' ? '. The property yields more, so borrowing raises the return' : ''}`, { color: k.leverage === 'negative' ? '#e11d48' : undefined }));
+
+  const pays: Line[] = [];
+  if (k.debtService > 0) pays.push(worked('Less loan payments', cur(k.debtService), `${cur(k.debtService / 12)}/mo`));
+  if (k.replacementReserve > 0) pays.push(from('Replacement reserve', worked('Less reserves', cur(k.replacementReserve), 'Set aside for repairs')));
+  if (k.otherCash !== 0) pays.push(worked('Less renovation paid in cash', cur(k.otherCash), 'From the pro forma'));
+  pays.push(worked('Cash flow a year', cur(k.cashFlow), `${cur(k.cashFlow / 12)}/mo`, { strong: true, color: k.cashFlow >= 0 ? '#059669' : '#e11d48' }));
+  if (k.dscr !== null) pays.push(worked('Loan coverage', `${k.dscr.toFixed(2)}x`, 'Net operating income over loan payments', { color: dscrColor(k.dscr) }));
+
+  const rest: Line[] = [...left.values()].map((r) => ({ label: r.label, value: r.value, source: r.source, reason: r.reason }));
+  const groups = [
+    { title: '1. What it earns', lines: earns },
+    { title: '2. What it cost, and the yield', lines: cost },
+    { title: '3. Whether it pays for itself', lines: pays },
+    { title: 'Other figures the forecast uses', lines: rest },
+  ].filter((g) => g.lines.length > 0);
+
+  const notes = recordNotes(m);
+  const columns = [groups.slice(0, 2), groups.slice(2)];
+  const heights = (d: (typeof DENSITY)[number]): number[] => {
+    const row = (chars: number) => Math.max(1, Math.ceil(chars / d.chars)) * d.line + d.pad;
+    return columns.map((col) => col.reduce((h, g) => h + row(0) + g.lines.reduce((t, r) => t + row((r.value.length > 22 ? r.value.length : 0) + (r.how?.length ?? 0) + (r.source?.length ?? 0) + (r.reason?.length ?? 0)), 0), 0));
+  };
+  const noteHeight = (d: (typeof DENSITY)[number]) => (notes.length ? notes.reduce((h, n) => h + Math.ceil((n.title.length + n.text.length) / (d.chars * 1.8)) * d.line + d.pad, d.line + d.pad) : 0);
+  // The notes go under the shorter column
+  const fits = (d: (typeof DENSITY)[number]) => {
+    const h = heights(d);
+    const short = h[0] <= h[1] ? 0 : 1;
+    h[short] += noteHeight(d);
+    return Math.max(...h) <= MATH_HEIGHT;
+  };
+  // When nothing fits one sheet, set it at normal size: a second sheet then carries a real share of the table, not its last line or two
+  const density = DENSITY.find(fits) ?? DENSITY[0];
+  const shorter = heights(density)[0] <= heights(density)[1] ? 0 : 1;
+
   return (
-    <div className="box">
-      <div className="bh"><span>Where the numbers come from</span><span className="sub">Each figure above, and whether it is a document, your entry, your profile or the county record</span></div>
-      <div className="src">
-        {cols.map((rows, ci) => (
+    <div className={`box split math${density.name}`}>
+      <div className="bh"><span>The back-of-the-napkin math, and where the numbers come from</span><span className="sub">First full year{k.basisYear ? `, ${k.basisYear}` : ''}: the same figures as the pro forma</span></div>
+      <div className="mcols">
+        {columns.map((col, ci) => (
           <table key={ci}>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={r.label}>
-                  <td style={{ fontWeight: 700, width: '30%' }}>{r.label}</td>
-                  <td style={{ width: '26%' }}>{r.value}</td>
-                  <td style={{ color: '#475569' }}>{r.source}{r.reason ? <span style={{ color: '#64748b', fontStyle: 'italic' }}> {'—'} {r.reason}</span> : null}</td>
-                </tr>
-              ))}
-            </tbody>
+            <thead><tr><th style={{ width: '27%' }}>Line</th><th className="num" style={{ width: '19%' }}>Figure</th><th>How it is worked out, or where it comes from</th></tr></thead>
+            {col.map((g) => (
+              <tbody key={g.title}>
+                <tr className="grp"><td colSpan={3}>{g.title}</td></tr>
+                {g.lines.map((r) => (
+                  <tr key={r.label} className={r.strong ? 'sum' : ''}>
+                    <td>{r.label}</td>
+                    <td className="num" style={{ fontWeight: 800, color: r.color }}>{r.value.length > 22 ? '' : r.value}</td>
+                    <td className="how">
+                      {/* a long value (an address, a rent built from units) reads better across the wide column */}
+                      {r.value.length > 22 && <strong style={{ color: '#0f172a' }}>{r.value} · </strong>}
+                      {r.how}{r.how && r.source && r.source !== 'Calculated' ? ' · ' : ''}
+                      {r.source === 'Calculated' && r.how ? null : <strong>{r.source}</strong>}{r.reason ? <em> {'—'} {r.reason}</em> : null}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            ))}
+            {ci === shorter && notes.length > 0 && (
+              <tbody className="notegrp">
+                <tr className="grp"><td colSpan={3}>Notes: what the records show</td></tr>
+                {notes.map((n) => <tr key={n.title}><td colSpan={3} className="how"><strong>{n.title}.</strong> {n.text}</td></tr>)}
+              </tbody>
+            )}
           </table>
         ))}
       </div>
@@ -963,6 +1140,10 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
   const showEnteredRent = enteredRent > 0 && Math.abs(enteredRent - m.monthlyRent) >= 0.5;
 
   const rentBuild = (m.proj as any[]).filter((p) => p.methodologyFootnote);
+
+  // Page 1 holds 15 years. A longer hold shows the first ten, every fifth and the exit year there, and every year further on
+  const condensed = m.proj.length > 15;
+  const overviewRows = (m.proj as any[]).filter((_, i) => !condensed || i < 10 || (i + 1) % 5 === 0 || i === m.proj.length - 1);
 
   // Methodology and diligence provenance are disclosures: they close the document in fine print
   const disclosures: Array<{ title: string; text: string }> = [
@@ -987,7 +1168,8 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
         </div>
       )}
 
-      {/* PAGE 1: executive summary. The light, the headline numbers, the key terms, the county record, the flags */}
+      {/* PAGE 1: the whole proposal on one sheet. The verdict, the headline figures, the flags, then the forecast and what it shows */}
+      <div className="p1">
       <div className="hdr">
         <div>
           <div className="row">
@@ -1008,8 +1190,6 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
 
       <StoplightBanner m={m} />
 
-      <NapkinMath m={m} />
-
       <LongRunBar m={m} mc={monteCarlo} />
 
       <div className="score keyt k5">
@@ -1027,48 +1207,24 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
         </div>
       )}
 
-      {/* PAGE 2: pro-forma, the figures that defend it, then where every number came from */}
-      <div className={`box split pf pg${m.proj.length > 18 ? ' dense' : ''}`}>
-        <div className="bh"><span>📊 {m.holdYears}-Year Pro-Forma Forecast</span><span className="sub">Calendar-Year Cash Flow Waterfall</span></div>
-        <table>
-          <thead>
-            <tr>
-              <th style={{ textAlign: 'center' }}>Date / Period</th><th className="num">Asset Value</th><th className="num">Gross Income</th><th className="num">Vacancy</th>
-              <th className="num">OpEx</th><th className="num">NOI</th><th className="num">Debt Service</th><th className="num" style={{ color: '#059669' }}>Net Cash Flow</th>
-              <th className="num">CoC %</th><th className="num">Cap Rate</th><th className="num">Loan Balance</th><th className="num" style={{ color: '#059669' }}>Ending Equity</th>
-            </tr>
-          </thead>
-          <tbody>
-            {m.proj.map((p: any, i) => {
-              const cf = Number(p.cashFlow ?? p.netCashFlow ?? 0);
-              const coc = Number(p.cashOnCash ?? 0);
-              return (
-                <tr key={i} className={i % 2 ? 'alt' : ''}>
-                  <td style={{ textAlign: 'center', fontWeight: 700 }}>{p.calendarYear || m.startYear + (p.year || i + 1) - 1} <span style={{ fontSize: 9.5, color: '#64748b', fontWeight: 400 }}>(Yr {p.year || i + 1})</span></td>
-                  <td className="num">{cur(p.propertyValue)}</td>
-                  <td className="num">{cur(p.grossPotentialIncome ?? p.effectiveGrossIncome ?? 0)}</td>
-                  <td className="num" style={{ color: '#e11d48' }}>{cur(p.vacancyLoss || 0)}</td>
-                  <td className="num" style={{ color: '#64748b' }}>{cur(p.operatingExpenses || 0)}</td>
-                  <td className="num" style={{ fontWeight: 700 }}>{cur(p.netOperatingIncome ?? 0)}</td>
-                  <td className="num" style={{ color: '#64748b' }}>{cur(p.debtService ?? 0)}</td>
-                  <td className="num" style={{ fontWeight: 800, color: cf >= 0 ? '#059669' : '#e11d48' }}>{cur(cf)}</td>
-                  <td className="num" style={{ fontWeight: 600, color: coc >= 0 ? '#047857' : '#e11d48' }}>{pct(coc)}</td>
-                  <td className="num">{pct(Number(p.capRate ?? 0))}</td>
-                  <td className="num" style={{ color: '#64748b' }}>{cur(p.loanBalanceRemaining ?? p.endingLoanBalance ?? 0)}</td>
-                  <td className="num" style={{ fontWeight: 700, color: '#059669' }}>{cur(p.equity ?? 0)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      <div className="box split pf">
+        <div className="bh"><span>📊 {m.holdYears}-Year Pro-Forma Forecast</span><span className="sub">{condensed ? 'Selected years; every year is in the full table that follows' : 'Calendar-Year Cash Flow Waterfall'}</span></div>
+        <ProFormaTable m={m} rows={overviewRows} />
         <ProFormaCharts m={m} />
       </div>
-
-      {/* PAGE 3: where the numbers come from, and the notes on how the pro forma was built */}
-      <div className="pg">
-        <SourcesTable m={m} />
-        <NotesBox m={m} />
       </div>
+
+      {/* PAGE 2 onward justifies page 1: the arithmetic of the first full year, then where every figure came from */}
+      <div className="pg p2">
+        <MathAndSources m={m} />
+      </div>
+
+      {condensed && (
+        <div className={`box split pf pg${m.proj.length > 18 ? ' dense' : ''}`}>
+          <div className="bh"><span>{m.holdYears}-Year Pro-Forma, every year</span><span className="sub">Calendar-Year Cash Flow Waterfall</span></div>
+          <ProFormaTable m={m} rows={m.proj as any[]} />
+        </div>
+      )}
 
       {/* PAGE 3: where cash-on-cash is maximized */}
       <DownPaymentSection m={m} />
@@ -1179,17 +1335,19 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
             <ul className="cols">{rentBuild.map((p: any, i: number) => <li key={i}><strong>Yr {p.year} ({p.calendarYear || m.startYear + p.year - 1}):</strong> {p.methodologyFootnote}</li>)}</ul>
           </>
         )}
+        <div className="tail">
         <h3>How the assumptions work</h3>
         <ul>
           {HOW_ASSUMPTIONS_WORK.map((s) => <li key={s.title}><strong>{s.title}.</strong> {s.points.join(' ')}</li>)}
         </ul>
         <p>Figures in this brief are computed from the deal's recorded inputs, its in-place rent roll and linked county parcels. Provenance statements describe how each figure was derived and are not independently verified.</p>
+        <div className="foot">
+          <span>MathTree Real Estate Underwriting Platform • Computed from live deal data</span>
+          <span>Confidential Investment Memo • {dscrLabel}: {m.dscrFormatted} • Generated {m.dateStr}</span>
+        </div>
+        </div>
       </div>
 
-      <div className="foot">
-        <span>MathTree Real Estate Underwriting Platform • Computed from live deal data</span>
-        <span>Confidential Investment Memo • {dscrLabel}: {m.dscrFormatted} • Generated {m.dateStr}</span>
-      </div>
     </div>
   );
 };
