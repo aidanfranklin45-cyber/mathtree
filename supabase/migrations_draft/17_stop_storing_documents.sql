@@ -5,9 +5,9 @@
 -- financials) is a liability that record does not need. The app no longer uploads anything (PR for #193); this removes what draft 16 added.
 --
 -- STEP 1 can run as soon as the PR is merged: no client, old or new, can add a file any more. Existing files can still be opened.
--- STEP 2 deletes every stored original and CANNOT BE UNDONE. Before it, empty the `deal-documents` bucket from the Supabase dashboard
---   (Storage, deal-documents, select all, delete) or through the Storage API: Supabase refuses a plain DELETE on storage.objects.
---   Download anything you want to keep first.
+-- STEP 2 deletes every stored original and CANNOT BE UNDONE. Before it, empty the `deal-documents` bucket and then delete the bucket
+--   itself, both from the Supabase dashboard (Storage, deal-documents) or through the Storage API: Supabase refuses SQL deletes on its
+--   storage tables. Download anything you want to keep first.
 
 -- STEP 1 -------------------------------------------------------------------------------------------------------------------------------
 BEGIN;
@@ -20,5 +20,4 @@ COMMIT;
 -- DROP POLICY IF EXISTS deal_documents_files_select ON storage.objects;
 -- DROP POLICY IF EXISTS deal_documents_files_delete ON storage.objects;
 -- DROP TABLE IF EXISTS public.deal_documents;
--- DELETE FROM storage.buckets WHERE id = 'deal-documents';   -- fails while the bucket still holds files, which is the check that it was emptied
 -- COMMIT;

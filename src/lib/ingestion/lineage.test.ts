@@ -104,3 +104,11 @@ describe('a number the document does not contain goes to the owner', () => {
     expect(p.changes.filter((c) => c.unsure)).toHaveLength(0);
   });
 });
+
+describe('numbers in a CSV line', () => {
+  it('reads a comma between cells as a column break, not a thousands separator', () => {
+    const lines = documentLines('1A,5600,2026-01-01\nTotal,5,600');
+    expect(locate(lines, 5600)?.line).toBe(1);
+    expect(locate(documentLines('Rent,5,600'), 600)).toBeNull();
+  });
+});

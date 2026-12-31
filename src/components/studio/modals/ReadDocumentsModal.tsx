@@ -33,8 +33,8 @@ export const ReadDocumentsModal: React.FC<Props> = ({ isOpen, deal, onClose, onA
           knownNames={knownTenantNames(deal)}
           applyLabel={(n) => `Apply ${n} change${n === 1 ? '' : 's'}`}
           onCancel={onClose}
-          onApply={async ({ proposal, ticked }) => {
-            const { inputsPatch, top } = buildApplication(deal, proposal, ticked);
+          onApply={async ({ proposal, ticked, read }) => {
+            const { inputsPatch, top } = buildApplication(deal, proposal, ticked, read);
             const ok = await onApply(inputsPatch as Partial<DealInputs>, top);
             if (ok) onClose();
             return ok;

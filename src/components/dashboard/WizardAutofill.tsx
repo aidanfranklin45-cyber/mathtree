@@ -3,6 +3,7 @@ import type { DocumentType, IntakeDocument } from '../../lib/ingestion/intake';
 import { DOCUMENT_PROFILES, DOCUMENT_TYPES } from '../../lib/ingestion/documentTypes';
 import { documentChecks, validateIntake, type IntakeIssue } from '../../lib/ingestion/validate';
 import { groundIntake, traceDocument, type TraceRow } from '../../lib/ingestion/lineage';
+import { attachSources } from '../../lib/ingestion/evidenceTrail';
 import { DocumentLineage } from '../studio/DocumentLineage';
 import { buildIntakeRecord, closingFigure, type IntakeSnapshot } from '../../lib/ingestion/intakeRecord';
 import { buildWorksheet, decisionNote, labelFor, ROW_SPECS, rowApplies, type WorksheetRow } from '../../lib/ingestion/worksheet';
@@ -155,6 +156,7 @@ export const WizardAutofill: React.FC<Props> = ({ deal, onAutofill, onSet, onAns
         setResult(null);
       } else {
         const proposal = proposeChanges(docs, deal, { assetClass: true, manager: managerFor(deal) });
+        attachSources(proposal, out.flatMap((r) => (r.parsed && r.parsed.intake.documentType !== 'unknown' ? [{ doc: r.parsed.intake, name: r.source.name, text: r.source.text }] : [])));
         attachVariances(proposal, expectedFor(proposal, deal));
         // Everything goes in except what would replace a figure the owner typed: that is asked below, and their figure stays meanwhile
         const ticked = defaultTicked(proposal);

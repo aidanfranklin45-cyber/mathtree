@@ -40,7 +40,7 @@ export const DealDocumentsList: React.FC<{ dealId: string; refreshKey?: number; 
         <h4 className="text-xs font-black uppercase tracking-wider text-slate-200">Source documents</h4>
         {onAdd && <button type="button" onClick={onAdd} className="px-2.5 py-1 rounded-lg text-[11px] font-bold text-emerald-300 bg-emerald-500/10 border border-emerald-500/30 hover:bg-emerald-500/20">Add documents</button>}
       </div>
-      <p className="text-[11px] text-slate-500">Add the offering memorandum, rent roll or statements this property is underwritten from. They are read and then discarded: the figures you accept are kept with the line and page each came from, not the files.</p>
+      <p className="text-[11px] text-slate-500">Add the offering memorandum, rent roll or statements this property is underwritten from. They are read and then discarded: the figures you accept are kept with the document, line and page each was read from (marked when a figure is not printed in it), not the files.</p>
       {docs.length > 0 && <p className="text-[11px] font-bold text-slate-400">Stored before this change ({docs.length})</p>}
       <ul className="space-y-1.5">
         {docs.map((d) => (

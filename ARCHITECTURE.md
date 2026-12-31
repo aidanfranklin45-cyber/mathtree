@@ -271,7 +271,9 @@ the wizard's confirmation and saved in the project's record of where figures cam
 never defaults and never read by the engine. The table is not yet created in the database.
 
 **Original documents are not kept** (#193). A document is read and then discarded: the deal keeps the figures the owner accepted, with the
-evidence line and page each came from (`assumptionBasis`, the intake record's `lineage`). That is the record of what it was underwritten from;
+document, page, line and line text each was read from (`intakeRecord.figures[].sources`, written by `evidenceTrail.ts` for every document type,
+in the wizard and in the Studio; names, phones and emails hidden; a value not printed in the text says so). Later reads add to the record
+(`mergeIntakeRecord`). That is the record of what it was underwritten from;
 the file itself (names, contact details, financials) is a liability we do not take. Nothing in the app uploads. Files stored earlier
 (`16_deal_documents.sql`, private `deal-documents` bucket, `deal_documents` list) can still be opened from the Diligence tab until the owner
 runs `17_stop_storing_documents.sql` (not applied): step 1 drops the upload rules, step 2 drops the table and bucket after it is emptied.

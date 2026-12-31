@@ -11,6 +11,16 @@ import type { TraceRow } from './lineage';
 
 export interface RecordedCheck { label: string; ok: boolean; detail: string }
 
+/** One place in one document a figure was read from. No line or page means the value could not be found in the document's text. */
+export interface FigureSource {
+  document: string;
+  documentType: string;
+  page: number | null;
+  line: number | null;
+  /** The line of the document, with names, phone numbers and emails hidden; the reader's quote when the line was not found. */
+  snippet: string | null;
+}
+
 export interface RecordedDocument { name: string; type: string; /** The model that read it. */ model?: string }
 
 export interface DocumentFigure {
@@ -26,6 +36,7 @@ export interface DocumentFigure {
   reliability: string;
   /** What the project holds for this figure now, when it can be told; undefined when it cannot (so it is taken as unchanged). */
   current: number | string | undefined;
+  sources?: FigureSource[];
 }
 
 export interface ProfileFigure { key: string; label: string; value: number | string; why?: string }
@@ -45,6 +56,8 @@ export interface RecordedFigure {
   reliability?: string;
   /** The kind of document a figure read from a document came from. */
   documentType?: string;
+  /** Where in the documents it was read. */
+  sources?: FigureSource[];
 }
 
 export interface IntakeRecord {
@@ -85,8 +98,8 @@ export function buildIntakeRecord(args: {
   for (const f of args.documentFigures) {
     const changed = f.current !== undefined && f.value !== undefined && !same(f.current, f.value);
     figures.push(changed
-      ? { key: f.key, label: f.label, value: f.current as number | string, source: 'owner', how: cut(`Changed by you. The document said ${f.text}. ${f.how}`, 400), documentType: f.documentType }
-      : { key: f.key, label: f.label, value: f.value ?? null, source: 'document', how: cut(`${f.text}. ${f.how}`, 400), reliability: f.reliability, documentType: f.documentType });
+      ? { key: f.key, label: f.label, value: f.current as number | string, source: 'owner', how: cut(`Changed by you. The document said ${f.text}. ${f.how}`, 400), documentType: f.documentType, ...(f.sources ? { sources: f.sources } : {}) }
+      : { key: f.key, label: f.label, value: f.value ?? null, source: 'document', how: cut(`${f.text}. ${f.how}`, 400), reliability: f.reliability, documentType: f.documentType, ...(f.sources ? { sources: f.sources } : {}) });
   }
   for (const p of args.profileFigures) {
     figures.push({ key: p.key, label: p.label, value: p.value, source: 'profile', how: cut(p.why ? `Your investor profile: ${p.why}` : 'Your investor profile', 400) });
@@ -103,6 +116,34 @@ export function buildIntakeRecord(args: {
     ...(args.checks && args.checks.length > 0 ? { checks: args.checks.slice(0, 20).map((c) => ({ label: cut(c.label, 120), ok: c.ok, detail: cut(c.detail, 400) })) } : {}),
     choices: args.choices.slice(0, 20).map((c) => ({ label: cut(c.label, 80), decision: cut(c.decision, 200) })),
     ...(args.verifiedBy ? { verification: { at: (args.now ?? new Date()).toISOString(), by: args.verifiedBy, statement: 'Reviewed and confirmed by the owner before the project was created.' } } : {}),
+  };
+}
+
+/**
+ * Adds a later reading to the record a project already has. Nothing read earlier is dropped: documents and lines accumulate, and a figure
+ * applied again replaces only its own earlier entry, because the project now holds the new value.
+ */
+export function mergeIntakeRecord(
+  prev: IntakeRecord | null | undefined,
+  next: { documents: RecordedDocument[]; figures: RecordedFigure[]; lineage?: TraceRow[]; checks?: RecordedCheck[]; claims?: Array<{ how: string; value: number }>; notes?: string[]; now?: Date },
+): IntakeRecord {
+  const unique = <T>(items: T[], id: (t: T) => string): T[] => [...new Map(items.map((t) => [id(t), t])).values()];
+  const replaced = new Set(next.figures.map((f) => f.key));
+  const documents = unique([...(prev?.documents ?? []), ...next.documents.map((d) => ({ ...d, name: cut(d.name, 120) }))], (d) => `${d.name}|${d.type}`);
+  const lineage = unique([...(prev?.lineage ?? []), ...(next.lineage ?? [])], (r) => JSON.stringify(r));
+  const checks = unique([...(prev?.checks ?? []), ...(next.checks ?? [])], (c) => `${c.label}|${c.detail}`);
+  const claims = unique([...(prev?.claims ?? []), ...(next.claims ?? []).map((c) => ({ label: cut(c.how, 160), value: c.value }))], (c) => `${c.label}|${c.value}`);
+  return {
+    ...prev,
+    version: 1,
+    recordedAt: (next.now ?? new Date()).toISOString(),
+    documents: documents.slice(-40),
+    figures: [...(prev?.figures ?? []).filter((f) => !replaced.has(f.key)), ...next.figures].slice(-120),
+    claims: claims.slice(-40),
+    notes: unique([...(prev?.notes ?? []), ...(next.notes ?? []).map((n) => cut(n, 500))], (n) => n).slice(-40),
+    choices: prev?.choices ?? [],
+    ...(lineage.length > 0 ? { lineage: lineage.slice(-400) } : {}),
+    ...(checks.length > 0 ? { checks: checks.slice(-40) } : {}),
   };
 }
 
