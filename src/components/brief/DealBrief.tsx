@@ -167,6 +167,12 @@ div.notes { padding-left: 10px; }
 .brief .math.tight table { font-size: 11px; line-height: 1.3; }
 .brief .math.tight td { padding: 3px 7px; }
 .brief .math.tight .how { font-size: 9.5px; }
+.brief .math.tighter table { font-size: 10px; line-height: 1.22; }
+.brief .math.tighter td { padding: 2px 6px; }
+.brief .math.tighter .how { font-size: 9px; }
+.brief .math.tighter th:nth-child(1) { width: 22% !important; }
+.brief .math.tighter th:nth-child(2) { width: 16% !important; }
+.brief .math .notegrp { break-inside: avoid; page-break-inside: avoid; }
 .brief .math .grp td { background: #f1f5f9; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.3px; color: #475569; padding-top: 4px; }
 .brief .math .sum td { background: #ecfdf5; font-weight: 800; }
 .brief .math tr { break-inside: avoid; }
@@ -981,19 +987,26 @@ const ProFormaTable: React.FC<{ m: BriefModel; rows: any[] }> = ({ m, rows }) =>
 );
 
 /** What a reader should know that does not belong in the headline: how the pro forma was built, and what the records show. */
-const NotesBox: React.FC<{ m: BriefModel }> = ({ m }) => {
+/** What the records show beyond the figures. Printed inside the math table, so it can never be stranded on a sheet of its own. */
+const recordNotes = (m: BriefModel): Array<{ title: string; text: string }> => {
   const notes: Array<{ title: string; text: string }> = [];
   if (m.parcels.length > 1) notes.push({ title: 'Multi-parcel package', text: `${m.parcels.length} county parcels are underwritten together with ${cur(m.parcelTotals.assessed)} of combined assessed value on ${m.parcelTotals.acres.toFixed(2)} acres.` });
   if (m.rentVarianceMonthly !== null && Math.abs(m.rentVarianceMonthly) >= 0.5) notes.push({ title: 'Rent roll against underwriting', text: `The in-place rent roll is ${cur(m.rentRollMonthly)}/mo against ${cur(m.monthlyRent)}/mo underwritten (${m.rentVarianceMonthly >= 0 ? '+' : '-'}${cur(Math.abs(m.rentVarianceMonthly))}/mo).` });
   if (m.isProrated) notes.push({ title: 'Partial first year', text: `Year 1 holds ${Number(m.p0.operatingMonths)} months of operation. Cap rate and coverage on page 1 are read from the first full year.` });
-  if (notes.length === 0) return null;
-  return (
-    <div className="box split">
-      <div className="bh"><span>Notes</span><span className="sub">What the records show</span></div>
-      {notes.length > 0 && <ul className="notes">{notes.map((n) => <li key={n.title}><strong>{n.title}.</strong> {n.text}</li>)}</ul>}
-    </div>
-  );
+  return notes;
 };
+
+/**
+ * How tight the math table is set, from the estimated printed height of its taller column (two columns on a letter-landscape sheet).
+ * Each level: characters a line of the wide column holds, line height, row padding, all in print pixels.
+ */
+const DENSITY = [
+  { name: '', chars: 36, line: 15, pad: 12 },
+  { name: ' tight', chars: 42, line: 12.5, pad: 7 },
+  { name: ' tighter', chars: 52, line: 11, pad: 5 },
+] as const;
+/** The room under the box's title and the table's header on one sheet. */
+const MATH_HEIGHT = 690;
 
 /**
  * The first full year's arithmetic and the source of every figure, in one table: each input stands on the line where it is used, with where it
@@ -1059,13 +1072,29 @@ const MathAndSources: React.FC<{ m: BriefModel }> = ({ m }) => {
     { title: 'Other figures the forecast uses', lines: rest },
   ].filter((g) => g.lines.length > 0);
 
-  const words = groups.flatMap((g) => g.lines).reduce((n, r) => n + (r.how?.length ?? 0) + (r.source?.length ?? 0) + (r.reason?.length ?? 0), 0);
+  const notes = recordNotes(m);
+  const columns = [groups.slice(0, 2), groups.slice(2)];
+  const heights = (d: (typeof DENSITY)[number]): number[] => {
+    const row = (chars: number) => Math.max(1, Math.ceil(chars / d.chars)) * d.line + d.pad;
+    return columns.map((col) => col.reduce((h, g) => h + row(0) + g.lines.reduce((t, r) => t + row((r.value.length > 22 ? r.value.length : 0) + (r.how?.length ?? 0) + (r.source?.length ?? 0) + (r.reason?.length ?? 0)), 0), 0));
+  };
+  const noteHeight = (d: (typeof DENSITY)[number]) => (notes.length ? notes.reduce((h, n) => h + Math.ceil((n.title.length + n.text.length) / (d.chars * 1.8)) * d.line + d.pad, d.line + d.pad) : 0);
+  // The notes go under the shorter column
+  const fits = (d: (typeof DENSITY)[number]) => {
+    const h = heights(d);
+    const short = h[0] <= h[1] ? 0 : 1;
+    h[short] += noteHeight(d);
+    return Math.max(...h) <= MATH_HEIGHT;
+  };
+  // When nothing fits one sheet, set it at normal size: a second sheet then carries a real share of the table, not its last line or two
+  const density = DENSITY.find(fits) ?? DENSITY[0];
+  const shorter = heights(density)[0] <= heights(density)[1] ? 0 : 1;
 
   return (
-    <div className={`box split math${words > 1500 ? ' tight' : ''}`}>
+    <div className={`box split math${density.name}`}>
       <div className="bh"><span>The back-of-the-napkin math, and where the numbers come from</span><span className="sub">First full year{k.basisYear ? `, ${k.basisYear}` : ''}: the same figures as the pro forma</span></div>
       <div className="mcols">
-        {[groups.slice(0, 2), groups.slice(2)].map((col, ci) => (
+        {columns.map((col, ci) => (
           <table key={ci}>
             <thead><tr><th style={{ width: '27%' }}>Line</th><th className="num" style={{ width: '19%' }}>Figure</th><th>How it is worked out, or where it comes from</th></tr></thead>
             {col.map((g) => (
@@ -1085,6 +1114,12 @@ const MathAndSources: React.FC<{ m: BriefModel }> = ({ m }) => {
                 ))}
               </tbody>
             ))}
+            {ci === shorter && notes.length > 0 && (
+              <tbody className="notegrp">
+                <tr className="grp"><td colSpan={3}>Notes: what the records show</td></tr>
+                {notes.map((n) => <tr key={n.title}><td colSpan={3} className="how"><strong>{n.title}.</strong> {n.text}</td></tr>)}
+              </tbody>
+            )}
           </table>
         ))}
       </div>
@@ -1182,7 +1217,6 @@ export const DealBrief: React.FC<{ model: BriefModel; monteCarlo: MonteCarloResu
       {/* PAGE 2 onward justifies page 1: the arithmetic of the first full year, then where every figure came from */}
       <div className="pg p2">
         <MathAndSources m={m} />
-        <NotesBox m={m} />
       </div>
 
       {condensed && (

@@ -174,7 +174,7 @@ describe('executive summary', () => {
     expect(html).toContain('Net operating income');
     expect(html).toContain('Yield on cost');
     expect(html).toContain('annualized');
-    expect(html).toContain('Where the numbers come from');
+    expect(html).toContain('where the numbers come from');
     expect(html).not.toContain('In-Place Rent Roll');
     expect(html).not.toContain('Core Underwriting Assumptions');
     // an owned property still shows its rent roll

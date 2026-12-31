@@ -188,6 +188,49 @@ describe('a long pipeline deal (15-year hold, partial first year, two parcels)',
   }, 120_000);
 });
 
+describe('page 2 with long document sources', () => {
+  // A real deal read from documents carries a sentence or two of reasoning on most lines: the table and its notes must not strand a few lines
+  const sentence = 'Operating costs 365,440 (taxes 120,000, insurance 40,000, utilities 80,000, repairs and maintenance 60,000, professional fees 20,000), without management and reserves, less tenant reimbursements 45,000, divided by rent 1,452,000. ';
+  it.each([0, 40, 80, 110, 140, 180, 220])('leaves no near-empty sheet with %i characters of reasoning a line', async (length) => {
+    const React = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { DealBrief, BRIEF_CSS } = await import('../../src/components/brief/DealBrief');
+    const keys = ['address', 'purchasePrice', 'closingCosts', 'grossRentPerMonth', 'vacancyRate', 'expenseRatio', 'rentGrowth', 'downPaymentPercent', 'interestRate', 'loanTerm', 'exitYear', 'targetCapRate', 'sellingCostPercent', 'discountRate', 'capexReserveAnnual', 'annualTaxes', 'annualInsurance', 'annualMaintenance', 'annualUtilities'];
+    const inputs = withLegacyDefaults('commercial', {
+      address: '5101 W Powerhouse Rd, Yakima, WA 98908', primaryApn: '18132643001', assessorData: { owner: 'POWERHOUSE HOLDINGS LLC', acres: 5.82, yearBuilt: 2023, buildingSqFt: 75_708, totalAssessedValue: 4_200_000 },
+      purchasePrice: 3_000_000, downPaymentPercent: 25, interestRate: 6.5, loanTerm: 25, exitYear: 10, closingDate: '2026-07-15', closingCosts: 60_000, leaseType: 'NNN', discountRate: 8, targetCapRate: 7,
+      vacancyRate: 5, expenseRatio: 18, rentGrowth: 3, grossRentPerMonth: 24_000, monthlyRent: 24_000, sellingCostPercent: 6, capexReserveAnnual: 5000, annualTaxes: 30_000, annualInsurance: 9000, annualMaintenance: 8000, annualUtilities: 6000,
+    }) as Record<string, any>;
+    const how = sentence.repeat(2).slice(0, length);
+    inputs.intakeRecord = {
+      documents: [{ name: '5101 W Powerhouse Rd Offering Memorandum 2026.pdf', type: 'offering_memorandum' }],
+      figures: [
+        ...keys.filter((k) => inputs[k] !== undefined).map((k) => ({ key: k, label: k, value: inputs[k], source: 'document', how, documentType: 'offering_memorandum' })),
+        { key: 'acres', label: 'Acres', value: 3.75, source: 'document', how }, { key: 'yearBuilt', label: 'Year built', value: 1962, source: 'document', how }, { key: 'squareFeet', label: 'Square feet', value: 14_400, source: 'document', how },
+      ],
+    };
+    const m = buildBriefModel({ id: 'docs', title: '5101 W POWERHOUSE RD', asset_class: 'commercial', status: 'prospect', purchase_price: 3_000_000, inputs } as any, [], []);
+    const { runMonteCarlo } = await import('../../src/lib/engine');
+    const html = renderToStaticMarkup(React.createElement(DealBrief, { model: m, monteCarlo: runMonteCarlo('commercial', m.monteCarloInputs, { runs: 200, seed: 7 }) }));
+    const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+    try {
+      await page.setContent(`<!doctype html><html><head><meta charset="utf-8"><title>t</title></head><body style="margin:0">${html.replace(/<style>[\s\S]*?<\/style>/, () => `<style>${BRIEF_CSS}</style>`)}</body></html>`);
+      await page.emulateMedia({ media: 'print' });
+      const pdf = await page.pdf({ format: 'Letter', landscape: true, printBackground: true, preferCSSPageSize: true });
+      writeFileSync(join(outDir, `long-sources-${length}.pdf`), pdf);
+      const pages = await pageTexts(pdf);
+      expectNoOrphanSheets(pages);
+      // The notes stay whole, and whatever follows the first page of arithmetic is not a stray line or two
+      const notes = pages.findIndex((t) => t.toLowerCase().includes('records show'));
+      expect(pages[notes].toLowerCase()).toContain('partial first year');
+      // The longest sources a ledger line can carry may run to a third sheet, which the check above keeps well filled
+      if (length <= 180) expect(notes, 'the notes are not on page 2').toBe(1);
+    } finally {
+      await page.close();
+    }
+  }, 120_000);
+});
+
 describe('page 1 tells the napkin story for each kind of deal', () => {
   const common = { downPaymentPercent: 25, interestRate: 6.5, loanTerm: 30, exitYear: 10, closingDate: '2026-12-02', vacancyRate: 5, rentGrowth: 3, discountRate: 6, targetCapRate: 6.5, closingCosts: 5000 };
   const cases: Array<{ name: string; asset: string; inputs: Record<string, any>; verdict: string; mustHave: string[]; mustNot?: string[] }> = [
