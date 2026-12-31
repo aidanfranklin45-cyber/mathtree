@@ -61,7 +61,7 @@ export const AssumptionsLedger: React.FC<Props> = ({ deal, metrics, onOpenEdit }
                   <span className="text-[11px] font-bold text-slate-300 block">{r.label}</span>
                   <span className="text-sm font-black text-emerald-400">{r.value}</span>
                 </div>
-                <button type="button" onClick={onOpenEdit} className="shrink-0 text-[10px] font-bold text-slate-400 hover:text-white px-2 py-1 rounded-lg border border-slate-800 hover:border-slate-600">{action}</button>
+                {r.id !== 'countyCheck' && <button type="button" onClick={onOpenEdit} className="shrink-0 text-[10px] font-bold text-slate-400 hover:text-white px-2 py-1 rounded-lg border border-slate-800 hover:border-slate-600">{action}</button>}
               </div>
               {r.effect && <p className="text-[11px] text-slate-300 leading-snug">{r.effect}</p>}
               <div className="flex flex-wrap items-center gap-1.5">

@@ -28,6 +28,12 @@ const leases: LeaseRow[] = [
 ];
 
 describe('buildBriefModel', () => {
+  it('prints both figures of the county cross-check, not only its verdict', () => {
+    const record = { documents: [], figures: [{ key: 'yearBuilt', label: 'Year built', value: 2023, source: 'document', how: 'x' }] };
+    const m = buildBriefModel(mkDeal({ ...baseInputs, address: '1 Main St', primaryApn: '1', assessorData: { yearBuilt: 1962 }, intakeRecord: record }), [], []);
+    expect(m.figureSources.find((r) => r.label === 'County cross-check')!.reason).toBe('Year built differs: the document says 2023, the county 1962');
+  });
+
   it('carries where each figure came from, so the printed brief can be stood behind', () => {
     const record = { documents: [{ name: 'OM.pdf', type: 'offering_memorandum' }], figures: [{ key: 'purchasePrice', label: 'Purchase price', value: 1_000_000, source: 'document', how: 'The list price', documentType: 'offering_memorandum' }] };
     const m = buildBriefModel(mkDeal({ ...baseInputs, intakeRecord: record }), [], []);
