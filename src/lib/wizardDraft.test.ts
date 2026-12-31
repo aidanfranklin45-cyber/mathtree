@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
-import { clearWizardDraft, hasWizardDraft, loadWizardDraft, saveWizardDraft, takeReopenOnLoad } from './wizardDraft';
+import { clearWizardDraft, hasWizardDraft, loadDraftDocuments, loadWizardDraft, saveDraftDocuments, saveWizardDraft, takeReopenOnLoad } from './wizardDraft';
 
 const store = new Map<string, string>();
 const draft = { w: { name: 'Cowiche Creek', price: '18400000' }, filledOnce: true, isNameTouched: true, docExtra: { primaryApn: '181309-41011' }, seededBasis: {}, assessor: null, parcels: [] };
 
-describe('the new-project draft', () => {
-  beforeEach(() => {
-    store.clear();
-    vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
-  });
-  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+beforeEach(() => {
+  store.clear();
+  vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) });
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+describe('the new-project draft', () => {
   it('keeps what was typed, gives it back, and is gone once cleared', () => {
     expect(hasWizardDraft()).toBe(false);
     saveWizardDraft(draft);
@@ -35,8 +35,6 @@ describe('the new-project draft', () => {
     expect(takeReopenOnLoad()).toBe(false); // visiting the dashboard again does not pop the form open
   });
 });
-
-import { loadDraftDocuments, saveDraftDocuments } from './wizardDraft';
 
 describe('the documents a draft was filled from', () => {
   it('come back with the draft, and go when it goes', () => {
