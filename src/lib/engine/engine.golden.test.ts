@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { calculateProjections as engineProjections, calculateMonthlyPayment, aggregatePortfolio } from './index';
+import { calculateProjections as engineProjections, calculateMonthlyPayment, calculatePooledIrr } from './index';
 import { withLegacyDefaults } from './testInputs';
 
 const calculateProjections = (asset: string, inputs: Record<string, any>) => engineProjections(asset, withLegacyDefaults(asset, inputs));
@@ -85,7 +85,7 @@ describe('math engine (shared, browser-importable)', () => {
     expect(m.monthlyMortgagePayment).toBeCloseTo(calculateMonthlyPayment(expectedLoan, 6.75, 30), 1);
   });
 
-  it('exports aggregatePortfolio', () => {
-    expect(typeof aggregatePortfolio).toBe('function');
+  it('exports calculatePooledIrr', () => {
+    expect(typeof calculatePooledIrr).toBe('function');
   });
 });

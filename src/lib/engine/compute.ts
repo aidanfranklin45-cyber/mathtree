@@ -1,5 +1,5 @@
 import type { DealInputs, DealMetrics, DealRecord, SensitivityMatrix, TaxMetrics } from '../math/types';
-import { calculateProjections, calculateSensitivityMatrix, calculateTaxMetrics, IncompleteInputsError } from './index';
+import { calculateProjections, calculateSensitivityMatrix, calculateTaxMetrics, calculatePooledIrr, IncompleteInputsError } from './index';
 import { applyLeaseExpiryDefaults } from '../../../supabase/functions/_shared/leaseExpiry';
 import { getExpiryDefaults } from './expiryDefaults';
 import { getAssumptionDefaults } from './assumptionDefaults';
@@ -172,6 +172,50 @@ export function tryComputeDealMetrics(deal: AnyDeal, overrides?: Partial<DealInp
     if (!(err instanceof IncompleteInputsError)) console.warn('[engine] could not compute deal', (deal as { id?: string }).id, err);
     return null;
   }
+}
+
+export interface PooledIrrResult {
+  /** Money-weighted IRR (percent) on all included deals' dated equity flows; null when it cannot be computed. */
+  irr: number | null;
+  included: { id: string; title: string }[];
+  /** Deals left out, each with what is missing, so a deal never disappears from the portfolio return unnoticed. */
+  excluded: { id: string; title: string; reason: string }[];
+}
+
+/**
+ * One IRR for a group of deals: each deal's equity flows dated from its own closing to its own exit, summed by date, one IRR solved on
+ * the pool. Losing deals count; a large deal weighs more than a small one.
+ */
+export function computePooledIrr(deals: Array<AnyDeal & { id: string; title?: string }>): PooledIrrResult {
+  const included: PooledIrrResult['included'] = [];
+  const excluded: PooledIrrResult['excluded'] = [];
+  const results: Parameters<typeof calculatePooledIrr>[0] = [];
+  for (const deal of deals) {
+    const title = deal.title || deal.id;
+    let m: DealMetrics;
+    try {
+      m = computeDealMetrics(deal);
+    } catch (err) {
+      const reason = err instanceof IncompleteInputsError
+        ? `missing ${err.missing.map((x) => x.label).join(', ')}`
+        : 'could not be computed';
+      excluded.push({ id: deal.id, title, reason });
+      continue;
+    }
+    if (!Array.isArray(m.equityCashFlows) || m.closingYear === undefined || m.closingMonth === undefined || typeof m.initialCashInvested !== 'number') {
+      excluded.push({ id: deal.id, title, reason: 'no dated cash flows' });
+      continue;
+    }
+    results.push({
+      closingYear: m.closingYear,
+      closingMonth: m.closingMonth,
+      initialCashInvested: m.initialCashInvested,
+      equityCashFlows: m.equityCashFlows,
+      projections: m.projections,
+    });
+    included.push({ id: deal.id, title });
+  }
+  return { irr: calculatePooledIrr(results).irr, included, excluded };
 }
 
 export function computeTaxMetrics(deal: AnyDeal, overrides?: Partial<DealInputs>): TaxMetrics {

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { countyFromText, isRealParcel, pickPropertyResult, streetOf } from './parcelLookup';
-import { collapseUnits, expandAddressRange } from './addressText';
+import { collapseUnits, expandAddressRange, parcelDigits } from './addressText';
 
 describe('streetOf', () => {
   it('keeps the street line only, without unit, city or zip', () => {
@@ -63,6 +63,41 @@ describe('collapseUnits', () => {
   });
   it('respects a limit on properties, not units', () => {
     expect(collapseUnits(list, 1)).toHaveLength(1);
+  });
+  it('shows a complex whose buildings have their own street numbers on one parcel as one property', () => {
+    const complex = [
+      { formattedAddress: '5101 POWERHOUSE RD #2, YAKIMA, WA', apn: '181316-41001' },
+      { formattedAddress: '5103 POWERHOUSE RD #7, YAKIMA, WA', apn: '18131641001' },
+      { formattedAddress: '5105 POWERHOUSE RD, YAKIMA, WA', apn: '181316-41001' },
+      { formattedAddress: '5107 POWERHOUSE RD, YAKIMA, WA', apn: '181316-41002' },
+    ];
+    expect(collapseUnits(complex).map((r) => r.formattedAddress)).toEqual(['5101 POWERHOUSE RD, YAKIMA, WA', '5107 POWERHOUSE RD, YAKIMA, WA']);
+    expect(collapseUnits(complex, 1)).toHaveLength(1);
+  });
+  it('joins street numbers linked through a shared parcel into the first listed', () => {
+    const chain = [
+      { formattedAddress: '10 A ST', apn: '1' },
+      { formattedAddress: '12 A ST', apn: '2' },
+      { formattedAddress: '12 A ST #1', apn: '1' },
+    ];
+    expect(collapseUnits(chain).map((r) => r.formattedAddress)).toEqual(['10 A ST']);
+  });
+  it('does not merge on a missing or all-zero parcel number', () => {
+    const none = [
+      { formattedAddress: '10 A ST', apn: '0' },
+      { formattedAddress: '12 A ST', apn: '000' },
+      { formattedAddress: '14 A ST' },
+    ];
+    expect(collapseUnits(none)).toHaveLength(3);
+  });
+});
+
+describe('parcelDigits', () => {
+  it('keeps digits only and treats zeros as no parcel', () => {
+    expect(parcelDigits('181316-41001')).toBe('18131641001');
+    expect(parcelDigits('D-12')).toBe('12');
+    expect(parcelDigits('000')).toBe('');
+    expect(parcelDigits(undefined)).toBe('');
   });
 });
 
