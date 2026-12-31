@@ -28,11 +28,19 @@ export function withoutUnit(address: string): string {
   return parts.map((p, i) => (i === 0 ? p : p.trim())).join(', ');
 }
 
+/** A parcel number as digits only, so "181316-41001" and "18131641001" are the same parcel. Empty when there is none (or only zeros). */
+export const parcelDigits = (apn: unknown): string => {
+  const d = String(apn ?? '').replace(/\D/g, '');
+  return /^0*$/.test(d) ? '' : d;
+};
+
 /**
  * One entry per property. Results that differ only by unit collapse into one: the unit-less line when the list has it, else the first, shown
- * without its unit. The first result of each property keeps its place, so the order the county gave is kept.
+ * without its unit. An apartment complex whose buildings have their own street numbers on one parcel is one property too: street addresses
+ * that share a parcel number collapse into the first of them. The first result of each property keeps its place, so the order the county
+ * gave is kept.
  */
-export function collapseUnits<T extends { street?: string; formattedAddress?: string }>(results: T[], limit = Infinity): T[] {
+export function collapseUnits<T extends { street?: string; formattedAddress?: string; apn?: unknown }>(results: T[], limit = Infinity): T[] {
   const groups = new Map<string, T[]>();
   const order: string[] = [];
   for (const r of results) {
@@ -40,7 +48,22 @@ export function collapseUnits<T extends { street?: string; formattedAddress?: st
     if (!groups.has(key)) { groups.set(key, []); order.push(key); }
     groups.get(key)!.push(r);
   }
-  return order.slice(0, limit).map((key) => {
+  // Street addresses on the same parcel join the one the county listed first.
+  const rank = new Map(order.map((key, i) => [key, i]));
+  const parent = new Map(order.map((key) => [key, key]));
+  const root = (key: string): string => { let k = key; while (parent.get(k) !== k) k = parent.get(k)!; return k; };
+  const streetForParcel = new Map<string, string>();
+  for (const key of order) {
+    for (const r of groups.get(key)!) {
+      const apn = parcelDigits(r.apn);
+      if (!apn) continue;
+      const seen = streetForParcel.get(apn);
+      if (seen === undefined) { streetForParcel.set(apn, key); continue; }
+      const a = root(seen); const b = root(key);
+      if (a !== b) { if (rank.get(a)! < rank.get(b)!) parent.set(b, a); else parent.set(a, b); }
+    }
+  }
+  return order.filter((key) => root(key) === key).slice(0, limit).map((key) => {
     const list = groups.get(key)!;
     const plain = list.find((r) => !hasUnit(r.formattedAddress || r.street || ''));
     if (plain) return plain;
