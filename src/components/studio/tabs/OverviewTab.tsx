@@ -7,6 +7,7 @@ import { openDealBrief, openLenderBrief } from '../../../lib/export/pdfBrief';
 import { ProjectionsChart } from '../ProjectionsChart';
 import { DealCharts } from '../DealCharts';
 import { Link } from 'react-router-dom';
+import { comparePrefetchProps } from '../../../lib/prefetchRoutes';
 import { currentLeases } from '../../../lib/leases';
 import { attachPropertyFacts } from '../../../lib/property/loadFacts';
 
@@ -111,6 +112,12 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ deal, metrics, onSelec
 
   return (
     <div className="space-y-6">
+      <div className="flex justify-end -mb-3">
+        <Link to={`/compare?dealId=${encodeURIComponent(deal.id)}`} {...comparePrefetchProps} className="text-xs font-bold text-cyan-300 hover:text-cyan-200">
+          Compare this property →
+        </Link>
+      </div>
+
       {/* Live-updating metric cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-slate-900/40 border border-slate-900 p-3.5 sm:p-5 rounded-2xl relative overflow-hidden group hover:border-slate-800 transition duration-300">
