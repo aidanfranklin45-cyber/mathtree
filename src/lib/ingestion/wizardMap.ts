@@ -8,7 +8,7 @@
 import type { IntakeDocument } from './intake';
 import { val } from './intake';
 import type { Proposal } from './apply';
-import { DEFAULT_CLOSING_WEEKS, seedFromAssumptions, type InputBasis, type UnderwritingAssumptions } from '@engine/underwritingAssumptions';
+import { DEFAULT_CLOSING_WEEKS, seedFromAssumptions, type InputBasis, type UnderwritingAssumptions, type UnsavedProfileFigure } from '@engine/underwritingAssumptions';
 
 export type WizardAsset = 'single-family' | 'multi-unit' | 'commercial' | 'storage';
 type Form = Record<string, string>;
@@ -210,6 +210,8 @@ export function profileFill(args: {
   assumptions: UnderwritingAssumptions | null | undefined;
   discountRate?: number | null;
   exitYear?: number | null;
+  /** Which of the two the owner has never saved. */
+  unsaved?: readonly UnsavedProfileFigure[];
   base: Form;
   asset: WizardAsset;
   /** The county's assessed value, when a parcel has been looked up. */
@@ -228,6 +230,7 @@ export function profileFill(args: {
     squareFeet: sqft > 0 ? sqft : null,
     discountRate: args.discountRate ?? null,
     exitYear: args.exitYear ?? null,
+    unsaved: args.unsaved,
     assessedValue: args.assessedValue ?? null,
   });
   const patch: Form = {};

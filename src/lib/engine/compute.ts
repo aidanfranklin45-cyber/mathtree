@@ -57,6 +57,7 @@ export function resolveProfileAssumptions(deal: AnyDeal, overrides?: Partial<Dea
     squareFeet: Number(base.gla || base.buildingSqFt || base.storageSqFt || base.totalSqFt) || null,
     discountRate: defaults.discountRate ?? null,
     exitYear: defaults.exitYear ?? null,
+    unsaved: defaults.unsaved,
     assessedValue: Number(base.taxableValue || base.totalAssessedValue || base.combinedAssessedValue) || null,
   });
   const filled: Record<string, number> = {};

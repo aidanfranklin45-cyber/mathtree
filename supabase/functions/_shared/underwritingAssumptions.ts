@@ -190,9 +190,16 @@ export interface SeedContext {
   discountRate?: number | null;
   /** Accepted: set on the deal as the hold period. */
   exitYear?: number | null;
+  /** Which of the two figures above the owner has never saved: a built-in starting point, and labelled as one rather than as theirs. */
+  unsaved?: readonly UnsavedProfileFigure[];
   /** The county's assessed (or taxable) value for the property, when the county record gives one. */
   assessedValue?: number | null;
 }
+
+export type UnsavedProfileFigure = 'discountRate' | 'exitYear';
+
+/** The reason carried by a hold period or target rate the owner has never saved in their profile. */
+export const UNSAVED_PROFILE_REASON = 'Not yet saved in your investor profile';
 
 /**
  * Seeds a deal's inputs from the owner's assumptions. Returns only what the owner has actually set, each with its rationale; the rest
@@ -223,8 +230,9 @@ export function seedFromAssumptions(assumptions: UnderwritingAssumptions | null 
   else put('expenseRatio', a.expenseRatio, 'Expense ratio', why('expenseRatio'), ['operatingExpenseRatio']);
   put('rentGrowth', a.rentGrowth, 'Rent growth', why('rentGrowth'), ['annualRentGrowth']);
   if (a.expenseGrowth !== undefined) put('expenseGrowth', a.expenseGrowth, 'Expense growth', why('expenseGrowth'), ['expenseInflation']);
-  put('exitYear', a.holdingPeriod ?? ctx.exitYear ?? undefined, 'Hold period', a.holdingPeriod !== undefined ? why('holdingPeriod') : undefined);
-  put('discountRate', ctx.discountRate ?? undefined, 'Target rate');
+  const unsaved = (f: UnsavedProfileFigure) => (ctx.unsaved?.includes(f) ? UNSAVED_PROFILE_REASON : undefined);
+  put('exitYear', a.holdingPeriod ?? ctx.exitYear ?? undefined, 'Hold period', a.holdingPeriod !== undefined ? why('holdingPeriod') : unsaved('exitYear'));
+  put('discountRate', ctx.discountRate ?? undefined, 'Target rate', unsaved('discountRate'));
   if (asset !== 'single-family') put('targetCapRate', a.exitCapRate, 'Exit cap rate', why('exitCapRate'), ['targetExitCapRate']);
   else put('appreciationRate', a.appreciationRate, 'Appreciation', why('appreciationRate'));
   // Appreciation also drives what an income-valued property is worth along the way, so it follows the profile for every asset class
@@ -341,6 +349,7 @@ export function suggestedStartingPoints(current: UnderwritingAssumptions | null 
 /** True when a rationale is one of the starting points' own labels, so a figure can be told apart from one the owner set and explained. */
 export function isStartingPointReason(reason: string | undefined | null): boolean {
   if (!reason) return false;
+  if (reason === UNSAVED_PROFILE_REASON) return true;
   const given = suggestedStartingPoints(null);
   if (reason === given.propertyTaxRateRationale) return true;
   return Object.values(given.assets).some((a) => Object.values(a?.rationale ?? {}).includes(reason));

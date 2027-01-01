@@ -23,6 +23,7 @@ import { Loader2 } from 'lucide-react';
 import { InputsNeeded } from '../components/studio/InputsNeeded';
 import { ReadDocumentsModal } from '../components/studio/modals/ReadDocumentsModal';
 import { getProfile } from '../lib/profile';
+import { getAssumptionDefaultsStatus } from '../lib/engine/assumptionDefaults';
 import { missingInputsFor } from '../lib/engine/compute';
 import { seedFromAssumptions, reconcileBasis, type InputBasis } from '../../supabase/functions/_shared/underwritingAssumptions';
 import { stated } from '../../supabase/functions/_shared/inputRequirements';
@@ -92,6 +93,8 @@ export const DealStudioPage: React.FC = () => {
    */
   const fillFromAssumptions = async (): Promise<string> => {
     if (!deal) return '';
+    // Before the profile is known, getProfile() holds only built-in figures: they are not copied onto a property
+    if (getAssumptionDefaultsStatus() !== 'loaded') return 'Your investor profile has not loaded, so nothing was filled. Reload the page and try again.';
     const inp = deal.inputs as Record<string, any>;
     const asset = String(deal.asset_class ?? 'commercial');
     const profile = getProfile();
@@ -104,6 +107,7 @@ export const DealStudioPage: React.FC = () => {
       squareFeet: Number(inp.gla || inp.buildingSqFt || inp.storageSqFt || inp.totalSqFt) || null,
       discountRate: profile.discountRate,
       exitYear: profile.exitYear,
+      unsaved: profile.unsaved,
       assessedValue: Number(inp.taxableValue || inp.totalAssessedValue || inp.combinedAssessedValue) || null,
     });
     const patch: Record<string, number> = {};

@@ -4,9 +4,9 @@
 
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './supabase/client';
 import { setExpiryDefaults } from './engine/expiryDefaults';
-import { setAssumptionDefaults, markAssumptionDefaultsFailed } from './engine/assumptionDefaults';
+import { setAssumptionDefaults, markAssumptionDefaultsFailed, isEmptyAssumptions } from './engine/assumptionDefaults';
 import { normalizeExpiryDefaults, type ExpiryMode } from '../../supabase/functions/_shared/leaseExpiry';
-import { sanitizeAssumptions, suggestedStartingPoints, type UnderwritingAssumptions } from '../../supabase/functions/_shared/underwritingAssumptions';
+import { sanitizeAssumptions, suggestedStartingPoints, type UnderwritingAssumptions, type UnsavedProfileFigure } from '../../supabase/functions/_shared/underwritingAssumptions';
 
 export interface AssociatedCompany {
   id: string;
@@ -41,6 +41,10 @@ export interface InvestorProfile {
   sponsorNetWorth: number | null;
   exitYear: number;             // Default Hold Period (Years)
   exitCapTiming: 'amortized' | 'day1';
+  /** Whether the owner has ever saved their profile. The database fills 8% and 10 years by itself, so those two cannot say. */
+  savedByOwner?: boolean;
+  /** The target rate and/or hold that are still the built-in figure on a profile never saved. */
+  unsaved?: UnsavedProfileFigure[];
   marketTier: string;
   propertyClass: string;
   /** What the analysis assumes after a lease ends, unless a property says otherwise (Edit Inputs). */
@@ -111,7 +115,13 @@ function sanitizeProfile(raw: Partial<InvestorProfile>): InvestorProfile {
   // Blanks are filled with the labelled convention for them (the owner's own figures are never touched), so a standard added later
   // never leaves a property asking for something the owner would expect to be assumed
   const underwritingAssumptions = suggestedStartingPoints(stored);
-  setAssumptionDefaults({ assumptions: underwritingAssumptions, discountRate, exitYear, stoplightBandPoints, stoplightRedPoints, stoplightCoverageFloor, minDscr });
+  // Only a profile save stores assumptions. The flag is kept once worked out, because the filled-in copy above is never empty.
+  const savedByOwner = raw.savedByOwner ?? !isEmptyAssumptions(stored);
+  const unsaved: UnsavedProfileFigure[] = savedByOwner ? [] : [
+    ...(discountRate === DEFAULT_PROFILE.discountRate ? ['discountRate' as const] : []),
+    ...(exitYear === DEFAULT_PROFILE.exitYear ? ['exitYear' as const] : []),
+  ];
+  setAssumptionDefaults({ assumptions: underwritingAssumptions, discountRate, exitYear, unsaved, stoplightBandPoints, stoplightRedPoints, stoplightCoverageFloor, minDscr });
 
   return {
     id: raw.id ?? null,
@@ -133,6 +143,8 @@ function sanitizeProfile(raw: Partial<InvestorProfile>): InvestorProfile {
     sponsorNetWorth,
     exitYear,
     exitCapTiming,
+    savedByOwner,
+    unsaved,
     marketTier: String(raw.marketTier || DEFAULT_PROFILE.marketTier).trim(),
     propertyClass: String(raw.propertyClass || DEFAULT_PROFILE.propertyClass).trim(),
     leaseExpiryMode: expiry.mode,
@@ -266,7 +278,7 @@ export async function saveProfile(
   supabaseClient?: any,
   currentUser?: any
 ): Promise<InvestorProfile> {
-  const merged = sanitizeProfile({ ...cachedProfile, ...updates });
+  const merged = sanitizeProfile({ ...cachedProfile, ...updates, savedByOwner: true });
   cachedProfile = merged;
 
   const edgeUrl = `${SUPABASE_URL}/functions/v1/manage-profile`;

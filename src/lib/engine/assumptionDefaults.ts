@@ -7,13 +7,15 @@
  * Facts about a deal (closing date, the loan, a lease's rent) are never filled from here. Before the profile has loaded nothing is filled.
  */
 import { useSyncExternalStore } from 'react';
-import type { UnderwritingAssumptions } from '../../../supabase/functions/_shared/underwritingAssumptions';
+import type { UnderwritingAssumptions, UnsavedProfileFigure } from '../../../supabase/functions/_shared/underwritingAssumptions';
 
 export interface AssumptionDefaults {
   assumptions: UnderwritingAssumptions;
   /** The profile's target rate and hold, which sit beside the assumptions in the profile. */
   discountRate?: number;
   exitYear?: number;
+  /** Which of the two the owner has never saved (a built-in 8% or 10 years), so it is not called theirs. */
+  unsaved?: readonly UnsavedProfileFigure[];
   /** How far above the target rate before the light is green, in percentage points. */
   stoplightBandPoints?: number;
   /** How far below the target rate before the light is red, in percentage points. */

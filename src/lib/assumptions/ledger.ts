@@ -10,7 +10,7 @@
  */
 
 import { KEYS, parseClosingDate, stated } from '../../../supabase/functions/_shared/inputRequirements';
-import { isStartingPointReason, type InputBasis } from '../../../supabase/functions/_shared/underwritingAssumptions';
+import { isStartingPointReason, UNSAVED_PROFILE_REASON, type InputBasis } from '../../../supabase/functions/_shared/underwritingAssumptions';
 
 export type LedgerGroup = 'project' | 'standard';
 export type LedgerMode = 'entered' | 'document' | 'copied' | 'live' | 'assumed';
@@ -202,7 +202,7 @@ export function buildAssumptionLedger(a: Args): LedgerRow[] {
     const basis: InputBasis | undefined = d.fills?.map((k) => a.stored.assumptionBasis?.[k] as InputBasis | undefined).find(Boolean);
     const sameAsBasis = basis !== undefined && basis.value !== undefined && Math.abs(Number(basis.value) - effective) < 1e-9;
     if (!d.fact && sameAsBasis && (basis!.source === 'profile' || basis!.source === 'county_record')) {
-      rows.push({ id: d.id, label: d.label, value, effect: effects[d.id], group: 'standard', mode: 'copied', reason: basis!.rationale, source: basis!.source === 'county_record' ? 'County value times your rate (copied)' : 'Your profile (copied when created)' });
+      rows.push({ id: d.id, label: d.label, value, effect: effects[d.id], group: 'standard', mode: 'copied', reason: basis!.rationale, source: basis!.source === 'county_record' ? 'County value times your rate (copied)' : basis!.rationale === UNSAVED_PROFILE_REASON ? 'Starting point (copied; not yet saved in your profile)' : 'Your profile (copied when created)' });
     } else if (sameAsBasis && basis!.source === 'document') {
       rows.push({ id: d.id, label: d.label, value, effect: effects[d.id], group: 'project', mode: 'document', reason: basis!.rationale, source: 'From a document' });
     } else {
