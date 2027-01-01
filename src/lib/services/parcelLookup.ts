@@ -10,7 +10,7 @@
  */
 
 import { AddressService } from './addressService';
-import { expandAddressRange, hasUnit, streetOf } from './addressText';
+import { expandAddressRange, hasUnit, parcelDigits, streetOf } from './addressText';
 
 export { streetOf };
 
@@ -39,7 +39,7 @@ export function pickPropertyResult<T extends { street?: string; formattedAddress
 const withTimeout = <T,>(p: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([p, new Promise<null>((resolve) => setTimeout(() => resolve(null), ms))]);
 
-const digitsOf = (v: unknown): string => String(v ?? '').replace(/D/g, '');
+const digitsOf = parcelDigits;
 
 /** The parcel for one street address: the property's own line (units taken off), looked up in the county's records. Null when none is real. */
 async function parcelForAddress(address: string): Promise<any | null> {

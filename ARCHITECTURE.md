@@ -66,7 +66,7 @@ modules, so it runs in both Vite and Deno). Siblings: `monte-carlo.ts`, `remodel
 - `computeDealMetrics(deal, overrides?)` runs `calculateProjections(assetClass, inputs)` and maps it to `DealMetrics`
   (bounded memo keyed by the exact inputs). What-ifs, scenarios and remodels are just `overrides`.
 - Other entry points are re-exported from `src/lib/engine/index.ts` (sensitivity, down-payment matrix, tax/MACRS,
-  amortization, IRR/NPV, refinance, target-price solver, scenario variants, portfolio aggregation, risk audit,
+  amortization, IRR/NPV, refinance, target-price solver, scenario variants, pooled portfolio IRR, risk audit,
   `runMonteCarlo` / `createMonteCarloRunner`).
 
 **Asset classes** (`normalizeAssetClass`): `single-family`, `multi-unit`, `commercial` (gross / NNN leases), `storage`.
@@ -82,6 +82,7 @@ modules, so it runs in both Vite and Deno). Siblings: `monte-carlo.ts`, `remodel
 | Cap rate | NOI ÷ current property value × 100; **going-in cap uses the first full year** |
 | DSCR | NOI ÷ debt service (null with no debt); **headline DSCR = first full year** (`firstFullYear`) |
 | IRR / NPV | `calculateIRR` / `calculateNPV` on equity cash flows incl. `exitProceedsNet` at exit (value less selling costs less loan balance) |
+| Portfolio IRR | One money-weighted IRR (`computePooledIrr` → `pooledIrr.ts`): each deal's equity flows dated from its closing month to its own exit, summed by date, one IRR solved. Never an average of deal IRRs; losing deals count; a deal that can't be computed is listed as not included with what it is missing; null (shown N/A) when it can't be solved |
 | Lease rent | `resolveLeaseMonthlyRent`: explicit leases with escalations; at expiry a lease renews on current terms unless it states extension / vacancy-then-re-let (`leaseExpiry.ts`) |
 
 Year 1 can be a partial year (`operatingMonths`), which is why headline ratios use the first full year.
@@ -165,7 +166,7 @@ React 18 + Vite + TypeScript + Tailwind, react-router, Chart.js. Pages are lazy 
 | Route | Page | Main components |
 |---|---|---|
 | `/`, `/dashboard` | `DashboardPage` | `components/dashboard` (deal cards, `ProjectWizardModal`, deal actions menu, equity chart), portfolio KPIs (`lib/portfolio`). A deal that is missing required inputs shows what it needs instead of numbers |
-| `/project?id=…&tab=…` | `DealStudioPage` | `components/studio`: `StudioNavbar`, tabs (Overview, ProForma, Property, Debt, Diligence, Sensitivity, plus Performance and Operate for owned deals), `InputsNeeded`, `AssumptionsLedger`, modals (`EditInputsModal`, `RemodelModal`, `ParameterHistoryModal`) |
+| `/project?id=…&tab=…` | `DealStudioPage` | `components/studio`: `StudioNavbar`, tabs (Overview, ProForma, Property, Debt, Diligence, Sensitivity, plus Performance and Operate for owned deals), `InputsNeeded`, `AssumptionsLedger`, modals (`EditInputsModal`, `RemodelModal`) |
 | `/compare` | `ComparePage` | `components/compare` (starter, builder strip, Add / Metrics / Filters / Saved panels, matrix, phone cards, charts, what-if scrubber, baseline column). Board settings live in `lib/compare/config.ts` (metrics in `metrics.ts`, saved boards in `savedViews.ts`); a plain visit opens blank |
 | `/operations` | `OperationsPage` | `components/operations/OperationsWorkspace` (rent roll, leases, payments, recoveries, CAM) across all properties. The same workspace, locked to one deal, is the **Operate** tab of an owned deal on `/project`, so each figure has one code path |
 | `/brief`, `/demo-brief`, `/portfolio-brief` | `DealBriefPage`, `PortfolioBriefPage` | `components/brief`, models built in `lib/export`. The portfolio brief's diversification and allocation cover owned properties only; each owned property runs to its own hold period |
@@ -179,7 +180,7 @@ The deal screen shows a **stage lens** (`src/lib/studio/stageLens.ts`, stage fro
 
 - `npm run build` = `tsc && vite build && node scripts/postbuild.js` → `dist/` (`app.html` + static pages).
 - Firebase Hosting `mathtree-app`, the only host (`firebase.json` rewrites app routes to `/app.html`). GitHub Actions build on every PR
-  (preview channel) and deploy live on merge to `main`. CI does not run tests.
+  (preview channel) and deploy live on merge to `main`. CI runs the unit tests (not `tests/integration`) on each PR and on `main` (`.github/workflows/tests.yml`).
 - Edge functions and SQL are deployed to Supabase separately (not by CI): `npx supabase functions deploy <name> --project-ref bgexwcepwbxvhxbpblhd --no-verify-jwt --use-api`. SQL is applied by hand after review; applied drafts are recorded in `supabase/migrations_draft/README.md`.
 - Verification follows `AGENTS.md`: `npx tsc --noEmit` and single-file `npx vitest run <file> --reporter=dot` only.
 
