@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { supabase } from '../supabase/client';
-import { fetchProfile } from '../profile';
+import { fetchProfile, loadSignedOutProfile } from '../profile';
 
 declare global {
   interface Window {
@@ -123,6 +123,7 @@ export const AuthGate: React.FC<{ children: React.ReactNode }> = ({ children }) 
         // Load the investor profile so its analysis defaults (e.g. what happens after a lease ends) apply everywhere
         void supabase.auth.getSession().then(({ data }) => {
           if (data.session) void fetchProfile(supabase, data.session.user).catch(() => undefined);
+          else loadSignedOutProfile(); // a demo visit: no saved profile, so the labelled starting points apply
         });
       }
     });

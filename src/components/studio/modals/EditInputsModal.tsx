@@ -126,6 +126,7 @@ export const EditInputsModal: React.FC<EditInputsModalProps> = ({ isOpen, deal, 
       squareFeet: sqft > 0 ? sqft : null,
       discountRate: profile.discountRate,
       exitYear: profile.exitYear,
+      unsaved: profile.unsaved,
       assessedValue: Number((deal.inputs as Record<string, any>)?.taxableValue || (deal.inputs as Record<string, any>)?.totalAssessedValue || (deal.inputs as Record<string, any>)?.combinedAssessedValue) || null,
     });
     const target = FORM_FIELD_OF;

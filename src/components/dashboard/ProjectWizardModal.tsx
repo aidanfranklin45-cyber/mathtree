@@ -249,7 +249,7 @@ export const ProjectWizardModal: React.FC<Props> = ({ isOpen, onClose, onProject
     const profile = getProfile();
     return profileFill({
       // What the owner saved, and for every figure they have not, the labelled starting point: the same set the engine applies live
-      assumptions: suggestedStartingPoints(profile.underwritingAssumptions), discountRate: profile.discountRate, exitYear: profile.exitYear, base, asset: assetKey,
+      assumptions: suggestedStartingPoints(profile.underwritingAssumptions), discountRate: profile.discountRate, exitYear: profile.exitYear, unsaved: profile.unsaved, base, asset: assetKey,
       assessedValue: Number(assessor?.taxableValue) || Number(pkg.totalAssessedValue || assessor?.totalAssessedValue) || null,
     });
   };
