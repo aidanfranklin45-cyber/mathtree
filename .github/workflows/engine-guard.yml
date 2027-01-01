@@ -1,0 +1,30 @@
+# Checks, on PRs that touch the engine, that a change to computed numbers comes with an ENGINE_VERSION bump. The golden snapshot and
+# the other engine tests run in tests.yml; this job only compares the PR with its base.
+
+name: Engine guard
+on:
+  pull_request:
+    # "edited" so that adding [no-number-change] to the description re-runs the check
+    types: [opened, synchronize, reopened, edited]
+    paths:
+      - 'supabase/functions/_shared/**'
+      - 'src/lib/engine/**'
+      - 'scripts/checkEngineVersion.js'
+      - '.github/workflows/engine-guard.yml'
+permissions:
+  contents: read
+concurrency:
+  group: engine-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  engine_guard:
+    runs-on: ubuntu-latest
+    steps:
+      # The PR's merge commit and its parents: HEAD^1 is the base branch, so the diff is exactly what the PR changes
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Check ENGINE_VERSION against the golden snapshot
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node scripts/checkEngineVersion.js HEAD^1

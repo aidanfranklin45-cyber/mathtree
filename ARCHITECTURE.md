@@ -180,7 +180,9 @@ The deal screen shows a **stage lens** (`src/lib/studio/stageLens.ts`, stage fro
 
 - `npm run build` = `tsc && vite build && node scripts/postbuild.js` → `dist/` (`app.html` + static pages).
 - Firebase Hosting `mathtree-app`, the only host (`firebase.json` rewrites app routes to `/app.html`). GitHub Actions build on every PR
-  (preview channel) and deploy live on merge to `main`. CI runs the unit tests (not `tests/integration`) on each PR and on `main` (`.github/workflows/tests.yml`).
+  (preview channel) and deploy live on merge to `main`. CI runs the unit tests (not `tests/integration`) on each PR and on `main`
+  (`.github/workflows/tests.yml`). PRs that touch the engine also run `engine-guard.yml`, which checks that changed golden snapshot
+  numbers come with an `ENGINE_VERSION` bump (and the reverse, unless the PR description says `[no-number-change]`).
 - Edge functions and SQL are deployed to Supabase separately (not by CI): `npx supabase functions deploy <name> --project-ref bgexwcepwbxvhxbpblhd --no-verify-jwt --use-api`. SQL is applied by hand after review; applied drafts are recorded in `supabase/migrations_draft/README.md`.
 - Verification follows `AGENTS.md`: `npx tsc --noEmit` and single-file `npx vitest run <file> --reporter=dot` only.
 
