@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { joinPages, linesFromPieces, needsReading, piecesFromWords } from './extractText';
+import { joinPages, linesFromPieces, needsReading, piecesFromWords, pageNotes } from './extractText';
 import { redactForModel } from '@engine/redact';
 
 const p = (str: string, x: number, y: number) => ({ str, x, y, width: str.length * 5 });
@@ -67,5 +67,15 @@ describe('piecesFromWords', () => {
   it('drops low-confidence words, which are what OCR makes of a photograph', () => {
     const text = linesFromPieces(piecesFromWords([w('Rent', 100, 100, 180, 120), w('xq~', 300, 100, 360, 120, 20)]));
     expect(text).toBe('Rent');
+  });
+});
+
+describe('pageNotes', () => {
+  it('warns about every page whose figures may be missing or wrong, and keeps the rest as information', () => {
+    const { notes, warnings } = pageNotes([3], [2, 4], [5]);
+    expect(notes).toEqual([expect.stringContaining('Page 3 was a picture')]);
+    expect(warnings[0]).toMatch(/Pages 2, 4 .*could not be read/);
+    expect(warnings[1]).toMatch(/Page 5 .*garbled/);
+    expect(pageNotes([], [], [])).toEqual({ notes: [], warnings: [] });
   });
 });

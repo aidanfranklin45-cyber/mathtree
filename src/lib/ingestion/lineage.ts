@@ -10,6 +10,7 @@
 import type { ExpenseCategory, IncomeCategory, IntakeDocument, OfferingMemorandumIntake, OperatingStatementIntake, Sourced } from './intake';
 import { val } from './intake';
 import { NON_OPERATING, statementTotals } from './normalize';
+import { RESERVE_LABEL } from './contracts';
 
 /** The marker the extractor puts at the top of every PDF page, so a figure can be traced to its page. */
 export const PAGE_MARKER = /^--- Page (\d+) ---$/;
@@ -116,7 +117,12 @@ export function expenseFeeds(category: ExpenseCategory | null, assetClass: strin
   return 'Expense ratio';
 }
 
-const incomeFeeds = (category: IncomeCategory | null): string => (category ? INCOME_FEEDS[category] : 'Not used (no category)');
+/** What an income line becomes. A reserve taken off inside the income table is named as such, so it is clear why it was not asked about. */
+export function incomeFeeds(category: IncomeCategory | null, label = '', amount: number | null = null): string {
+  if (category === null) return 'Not used (no category)';
+  if (category === 'other' && amount !== null && amount < 0 && RESERVE_LABEL.test(label)) return 'Not used: a reserve deduction, not income (the reserve is its own input)';
+  return INCOME_FEEDS[category];
+}
 
 type LineLike<C extends string> = { label: Sourced<string>; category: Sourced<C>; amount: Sourced<number> };
 
