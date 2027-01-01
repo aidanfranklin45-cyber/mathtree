@@ -1,5 +1,5 @@
-# Runs the engine's golden and required-input tests on PRs that touch the engine, and checks that a change to computed numbers comes
-# with an ENGINE_VERSION bump. Two test files only, never the full suite (AGENTS.md).
+# Checks, on PRs that touch the engine, that a change to computed numbers comes with an ENGINE_VERSION bump. The golden snapshot and
+# the other engine tests run in tests.yml; this job only compares the PR with its base.
 
 name: Engine guard
 on:
@@ -24,15 +24,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - name: Engine tests
-        run: npx vitest run src/lib/engine/engine.golden.test.ts src/lib/engine/inputRequirements.test.ts --reporter=dot
       - name: Check ENGINE_VERSION against the golden snapshot
-        if: ${{ !cancelled() }} # report this too when a test fails
         env:
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node scripts/checkEngineVersion.js HEAD^1

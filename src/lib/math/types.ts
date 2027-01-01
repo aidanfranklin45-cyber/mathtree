@@ -200,6 +200,11 @@ export interface DealMetrics {
   annualDebtService?: number;
   /** Cash required at close (down payment + rehab + closing, net of any rolled-in costs). */
   initialCashInvested?: number;
+  /** The yearly equity flows the IRR is solved on (row 1 .. exit row, exit proceeds in the exit row). */
+  equityCashFlows?: number[];
+  /** When the equity went in (year and 1-based month of closing). */
+  closingYear?: number;
+  closingMonth?: number;
   projections: ProFormaYear[];
   amortizationSchedule: AmortizationScheduleEntry[];
 }
