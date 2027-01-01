@@ -129,6 +129,7 @@ export const DocumentIntake: React.FC<Props> = ({ deal, knownNames = [], applyLa
         const read = await extractFileRead(f);
         added.push({ id: nextId.current++, name: f.name, text: read.text, type: 'auto', file: f });
         infos.push(...read.notes.map((n) => `${f.name}: ${n}`));
+        problems.push(...read.warnings.map((n) => `${f.name}: ${n}`));
       } catch (e) {
         problems.push(`${f.name}: ${e instanceof Error ? e.message : 'could not be opened.'}`);
       }

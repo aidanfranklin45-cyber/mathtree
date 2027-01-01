@@ -124,6 +124,7 @@ export const WizardAutofill: React.FC<Props> = ({ deal, onAutofill, onSet, onAns
         const read = await extractFileRead(f, setStatus);
         added.push({ id: nextId.current++, name: f.name, text: read.text, type: 'auto', file: f });
         infos.push(...read.notes.map((n) => `${f.name}: ${n}`));
+        problems.push(...read.warnings.map((n) => `${f.name}: ${n}`));
       }
       catch (e) { problems.push(`${f.name}: ${e instanceof Error ? e.message : 'could not be opened.'}`); }
     }
