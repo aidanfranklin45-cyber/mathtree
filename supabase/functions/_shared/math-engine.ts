@@ -1388,6 +1388,10 @@ export function calculateProjections(
     amortizationSchedule,
     ...(remodel ? { remodel: { startIdx: remodel.startIdx, completionIdx: remodel.completionIdx, cost: remodel.cost, loanAmount: remodel.loanAmount, cashPortion: remodel.cashPortion } } : {}),
     projections,
+    // The yearly equity flows the IRR above is solved on, and when the equity went in, so a portfolio can date and pool them (pooledIrr.ts)
+    equityCashFlows: irrCashFlows,
+    closingYear: closeYear,
+    closingMonth: closeMonth,
     isProratedFirstYear: isProrateFirstYear,
     firstYearOperatingMonths: isProrateFirstYear ? firstYearOperatingMonths : 12
   };
@@ -2099,127 +2103,6 @@ export function generateScenarioVariants(assetType: string, baseInputs: Record<s
 }
 
 // ---------------------------------------------------------------------------
-// 15. Portfolio Aggregator
-// ---------------------------------------------------------------------------
-export function aggregatePortfolio(dealsList: any[]): any {
-  if (!dealsList || dealsList.length === 0) {
-    return {
-      dealCount: 0,
-      totalPurchasePrice: 0,
-      totalCashInvested: 0,
-      totalLoanAmount: 0,
-      portfolioIrr: 0,
-      combinedProjections: []
-    };
-  }
-
-  let totalPurchasePrice = 0;
-  let totalCashInvested = 0;
-  let totalLoanAmount = 0;
-  let totalUnitsOrDoors = 0;
-
-  let maxHold = 10;
-  dealsList.forEach(deal => {
-    const hold = parseInt(deal.inputs?.holdingPeriod || deal.inputs?.exitYear || deal.inputs?.holdYears || 10, 10);
-    if (!isNaN(hold) && hold > maxHold) maxHold = Math.min(30, hold);
-    if (deal.results && deal.results.projections && deal.results.projections.length > maxHold) {
-      maxHold = Math.min(30, deal.results.projections.length);
-    }
-  });
-
-  const combinedProjections: any[] = [];
-  for (let year = 1; year <= maxHold; year++) {
-    combinedProjections.push({
-      year,
-      propertyValue: 0,
-      grossPotentialIncome: 0,
-      effectiveGrossIncome: 0,
-      operatingExpenses: 0,
-      netOperatingIncome: 0,
-      debtService: 0,
-      cashFlow: 0,
-      netCashFlow: 0,
-      equity: 0
-    });
-  }
-
-  const portfolioIrrFlows: number[] = [];
-  for (let year = 1; year <= maxHold; year++) {
-    portfolioIrrFlows.push(0);
-  }
-
-  dealsList.forEach(deal => {
-    const qty = (typeof deal.quantity === 'number' && deal.quantity > 0) ? deal.quantity : 1;
-    totalUnitsOrDoors += qty;
-    const res = deal.results || calculateProjections(deal.assetType || deal.asset_class || 'commercial', deal.inputs);
-    totalPurchasePrice += res.purchasePrice * qty;
-    totalCashInvested += res.initialCashInvested * qty;
-    totalLoanAmount += res.loanAmount * qty;
-
-    res.projections.forEach((p: any, idx: number) => {
-      if (combinedProjections[idx]) {
-        combinedProjections[idx].propertyValue += p.propertyValue * qty;
-        combinedProjections[idx].grossPotentialIncome += p.grossPotentialIncome * qty;
-        combinedProjections[idx].effectiveGrossIncome += p.effectiveGrossIncome * qty;
-        combinedProjections[idx].operatingExpenses += p.operatingExpenses * qty;
-        combinedProjections[idx].netOperatingIncome += p.netOperatingIncome * qty;
-        combinedProjections[idx].debtService += p.debtService * qty;
-        combinedProjections[idx].cashFlow += p.cashFlow * qty;
-        combinedProjections[idx].equity += p.equity * qty;
-
-        portfolioIrrFlows[idx] += (p.cashFlow * qty) + (idx === (maxHold - 1) ? (p.exitProceedsNet * qty) : 0);
-      }
-    });
-  });
-
-  let cumulativeCashFlow = 0;
-  combinedProjections.forEach(cp => {
-    cp.propertyValue = Math.round(cp.propertyValue * 100) / 100;
-    cp.grossPotentialIncome = Math.round(cp.grossPotentialIncome * 100) / 100;
-    cp.effectiveGrossIncome = Math.round(cp.effectiveGrossIncome * 100) / 100;
-    cp.operatingExpenses = Math.round(cp.operatingExpenses * 100) / 100;
-    cp.netOperatingIncome = Math.round(cp.netOperatingIncome * 100) / 100;
-    cp.debtService = Math.round(cp.debtService * 100) / 100;
-    cp.cashFlow = Math.round(cp.cashFlow * 100) / 100;
-    cp.equity = Math.round(cp.equity * 100) / 100;
-
-    cumulativeCashFlow += cp.cashFlow;
-    cp.cumulativeCashFlow = Math.round(cumulativeCashFlow * 100) / 100;
-    cp.dscr = cp.debtService > 0 ? Math.round((cp.netOperatingIncome / cp.debtService) * 100) / 100 : null;
-    cp.cashOnCash = totalCashInvested > 0 ? Math.round((cp.cashFlow / totalCashInvested) * 10000) / 100 : 0;
-  });
-
-  const portfolioIrr = calculateIRR(totalCashInvested, portfolioIrrFlows);
-  const blendedYear1CoC = combinedProjections.length > 0 ? combinedProjections[0].cashOnCash : 0;
-  const blendedYear1CapRate = totalPurchasePrice > 0 && combinedProjections.length > 0
-    ? Math.round((combinedProjections[0].netOperatingIncome / totalPurchasePrice) * 10000) / 100
-    : 0;
-  const total10YearCashFlow = Math.round(cumulativeCashFlow * 100) / 100;
-  const finalYearEquity = combinedProjections.length > 0 ? combinedProjections[combinedProjections.length - 1].equity : 0;
-  const equityMultiple = totalCashInvested > 0
-    ? Math.round(((total10YearCashFlow + finalYearEquity) / totalCashInvested) * 100) / 100
-    : 0;
-  const portfolioLtv = totalPurchasePrice > 0
-    ? Math.round((totalLoanAmount / totalPurchasePrice) * 10000) / 100
-    : 0;
-
-  return {
-    dealCount: dealsList.length,
-    totalUnitsOrDoors,
-    totalPurchasePrice: Math.round(totalPurchasePrice * 100) / 100,
-    totalCashInvested: Math.round(totalCashInvested * 100) / 100,
-    totalLoanAmount: Math.round(totalLoanAmount * 100) / 100,
-    portfolioLtv,
-    portfolioIrr: Math.round(portfolioIrr * 100) / 100,
-    blendedYear1CoC,
-    blendedYear1CapRate,
-    total10YearCashFlow,
-    equityMultiple,
-    combinedProjections
-  };
-}
-
-// ---------------------------------------------------------------------------
 // 17. Holding Period Wealth Deconstruction
 // ---------------------------------------------------------------------------
 export function calculateHoldingPeriodWealth(inputs: Record<string, any>, projections: any[], amortizationSchedule: any[], holdYear = 1): any {
@@ -2435,7 +2318,6 @@ export const PropertyMath = {
   calculateTaxMetrics,
   calculateRefinanceEvent,
   solveTargetPurchasePrice,
-  aggregatePortfolio,
   auditDealRisks,
   generateScenarioVariants,
   calculateHoldingPeriodWealth,
